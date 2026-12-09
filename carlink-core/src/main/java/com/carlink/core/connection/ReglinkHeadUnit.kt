@@ -53,6 +53,9 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
     /** The Next/Previous seek currently held on the engine, released on key-up or session end. */
     @Volatile private var heldSeek: HeldSeek? = null
 
+    /** The last time CarLink started AppSwitcher, so focus has time to move before Mode is ours again. */
+    @Volatile private var lastAppSwitcherLaunchAt = 0L
+
     /** No session: unregister and unbind. With a session: bind if not already bound. */
     fun engaged(engine: Engine?) {
         this.engine = engine
@@ -189,7 +192,13 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
         // toggles CarLink's floating button.
         if (action == ReglinkKeyAction.MODE && preferences.modeButtonAction == ModeButtonAction.APP_SWITCHER) {
             val projectionFront = runCatching { CarLinkCore.config.host.isProjectionInFront(app) }.getOrDefault(false)
-            if (!projectionFront || !appSwitcherInstalled) {
+            // AppSwitcher's overlays (night dimmer, floating widget) can stay on screen; use the
+            // stereo's focused window, not just the resumed projection, to decide who owns Mode.
+            val focusPackage = runCatching { CarLinkCore.currentFocusApp(app)?.packageName }.getOrNull()
+            val appSwitcherActive = focusPackage == APP_SWITCHER_PACKAGE
+            val projectionFocused = focusPackage == null || focusPackage == app.packageName
+            val justLaunched = SystemClock.uptimeMillis() - lastAppSwitcherLaunchAt < APP_SWITCHER_GRACE_MILLIS
+            if (!projectionFront || !appSwitcherInstalled || appSwitcherActive || !projectionFocused || justLaunched) {
                 if (event.action == ACTION_UP && shortPress) main.post { onModeTap(ModeSingle.NONE) }
                 if (event.action == ACTION_HOLD) main.post { cancelModeTap(); lastModeTapAt = 0L }
                 return false
@@ -327,6 +336,8 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
         }
         runCatching {
             app.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED))
+        }.onSuccess {
+            lastAppSwitcherLaunchAt = SystemClock.uptimeMillis()
         }.onFailure { note("AppSwitcher launch failed") }
     }
 
@@ -396,6 +407,8 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
         // action, so a hold cancels the single source cycle before the stereo's mute fires.
         private const val DOUBLE_PRESS_MILLIS = 500L
         private const val SEEK_HOLD_MILLIS = 600L
+        /** Time for AppSwitcher's focus change to arrive after CarLink starts it. */
+        private const val APP_SWITCHER_GRACE_MILLIS = 1_500L
 
         private const val ACTION_DOWN = 1
         private const val ACTION_UP = 3

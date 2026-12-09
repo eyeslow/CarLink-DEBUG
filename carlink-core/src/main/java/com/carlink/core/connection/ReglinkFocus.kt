@@ -45,6 +45,7 @@ internal object ReglinkFocus {
         Thread(it, "carlink-reglink-focus").apply { isDaemon = true }
     }
 
+    @Volatile private var current: ComponentName? = null
     @Volatile private var lastOther: ComponentName? = null
     @Volatile private var installed = false
     private var connection: ServiceConnection? = null
@@ -54,6 +55,9 @@ internal object ReglinkFocus {
 
     /** The head unit runs `com.reglink.services`. */
     fun present(context: Context): Boolean = ReglinkHeadUnit.present(context)
+
+    /** The currently focused component, or null off a Reglink unit / before any focus change. */
+    fun current(context: Context): ComponentName? = if (present(context)) current else null
 
     /** The last non-CarLink component, or null off a Reglink unit / before any focus change. */
     fun lastOther(context: Context): ComponentName? = if (present(context)) lastOther else null
@@ -110,8 +114,12 @@ internal object ReglinkFocus {
         val reply = runCatching {
             app.contentResolver.call(Uri.parse(PROVIDER), "get", FOCUS_KEY, request)
         }.getOrNull() ?: return
-        val value = reply.getString("value") ?: return
-        val component = runCatching { ComponentName.unflattenFromString(value) }.getOrNull() ?: return
+        val value = reply.getString("value") ?: run { current = null; return }
+        val component = runCatching { ComponentName.unflattenFromString(value) }.getOrNull() ?: run {
+            current = null
+            return
+        }
+        current = component
         if (component.packageName.isBlank() || component.packageName == app.packageName) return
         // Only a screen that can be opened again; this filters system-bar/overlay windows.
         val launchable = runCatching {
