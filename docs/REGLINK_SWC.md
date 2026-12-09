@@ -71,12 +71,13 @@ is open. "Last other app" comes from the stereo's `navbar.focus_window` shared v
 Settings › General › Mode button (shown only on a Reglink unit) can instead choose
 **AppSwitcher**: while CarPlay/Android Auto is the resumed screen, a short press opens
 `com.thf.AppSwitcher` once and **consumes** that press, so the stereo's own `modeSwitch()` does not
-also run. While AppSwitcher (or any other screen) has focus, Mode is **not consumed** and is left
-to it; as soon as the projection is focused again, CarLink owns Mode again. AppSwitcher's
-always-on overlays (night dimmer, floating music widget) do not count: CarLink checks the stereo's
-focused window (`navbar.focus_window`) and adds a short grace period after starting AppSwitcher.
-A double press still toggles CarLink's floating button; long press stays the stereo's mute in both
-options.
+also run. As soon as another screen replaces the projection (a real app is resumed, so the
+projection is paused), Mode is **not consumed** and goes to the stereo/AppSwitcher untouched; when
+the projection is resumed again, CarLink owns Mode again. AppSwitcher's always-on overlays (night
+dimmer, floating music widget, and its own switcher — a focusable `TYPE_APPLICATION_OVERLAY`) do
+**not** pause the projection and therefore do not take Mode away: every press is still forwarded to
+AppSwitcher exactly once. A double press still toggles CarLink's floating button; long press stays
+the stereo's mute in both options.
 
 A long press (600 ms) of Next or Previous is a seek: CarPlay gets a held Fast Forward/Rewind
 (`CarPlayHostIntegration.holdMediaButton`; the session declares the seek keys because

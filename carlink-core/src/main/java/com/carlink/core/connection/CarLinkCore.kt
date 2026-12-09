@@ -110,9 +110,6 @@ object CarLinkCore {
      */
     fun lastOtherApp(context: Context): ComponentName? = ReglinkFocus.lastOther(context)
 
-    /** The currently focused window on a Reglink stereo; null elsewhere or before focus is known. */
-    fun currentFocusApp(context: Context): ComponentName? = ReglinkFocus.current(context)
-
     /** This device runs the Reglink head unit key service (`com.reglink.services`). */
     fun isReglink(context: Context): Boolean = ReglinkHeadUnit.present(context)
 

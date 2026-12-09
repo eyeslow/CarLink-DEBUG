@@ -282,7 +282,7 @@
     <string name="carlink_settings_mode_button_cycle">CarLink</string>
     <string name="carlink_settings_mode_button_appswitcher">AppSwitcher</string>
     <string name="carlink_settings_mode_button_detail">A short press cycles the projection, CarLink Home and the last app. A double press hides or shows the floating button.</string>
-    <string name="carlink_settings_mode_button_detail_appswitcher">A short press opens AppSwitcher while CarPlay or Android Auto is in front. While AppSwitcher is in front, CarLink leaves Mode to it.</string>
+    <string name="carlink_settings_mode_button_detail_appswitcher">A short press opens AppSwitcher while CarPlay or Android Auto is on screen. Otherwise Mode is left to the stereo.</string>
     <string name="carlink_settings_mode_button_appswitcher_missing">AppSwitcher (com.thf.AppSwitcher) is not installed. Install it from Google Play to use this option.</string>
     <!-- Settings › Car › Car brand (core settings/CarBrand), also the setup's car step. Brand names come from CarBrand.displayName. -->
     <string name="carlink_settings_car_brand">Car brand</string>
