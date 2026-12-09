@@ -9,6 +9,7 @@ import com.carlink.core.settings.CarLinkPreferences
 import com.carlink.core.settings.Control
 import com.carlink.core.settings.DayNight
 import com.carlink.core.settings.InterfaceSize
+import com.carlink.core.settings.ModeButtonAction
 import com.carlink.core.settings.UnifiedSettings
 import com.carlink.core.settings.UnifiedSettingsStore
 import com.carlink.core.settings.WheelAction
@@ -38,7 +39,7 @@ class SettingsBackupTest {
     private fun setUp() {
         UnifiedSettingsStore(app).save(custom)
         UiPreferences(app).apply { themeMode = ThemeMode.LIGHT; interfaceScale = 1.3f; floatingSwitcher = false }
-        CarLinkPreferences(app).apply { autoConnectUsb = false; rootMode = true }
+        CarLinkPreferences(app).apply { autoConnectUsb = false; rootMode = true; modeButtonAction = ModeButtonAction.APP_SWITCHER }
     }
 
     private fun wipe() = listOf("carlink_unified", "carlink").forEach { app.getSharedPreferences(it, 0).edit().clear().commit() }
@@ -59,6 +60,7 @@ class SettingsBackupTest {
             assertFalse(floatingSwitcher)
         }
         assertFalse(CarLinkPreferences(app).autoConnectUsb)
+        assertEquals(ModeButtonAction.APP_SWITCHER, CarLinkPreferences(app).modeButtonAction)
         assertFalse("root mode is this device's grant, never restored", CarLinkPreferences(app).rootMode)
     }
 

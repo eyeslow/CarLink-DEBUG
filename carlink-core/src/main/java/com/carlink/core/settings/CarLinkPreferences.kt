@@ -46,6 +46,12 @@ class CarLinkPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_AA_ON_SCREEN, false)
         set(value) = prefs.edit().putBoolean(KEY_AA_ON_SCREEN, value).apply()
 
+    /** Settings › General › Mode button: CarLink's source cycle, or AppSwitcher and the key left to it. */
+    var modeButtonAction: ModeButtonAction
+        get() = prefs.getString(KEY_MODE_BUTTON, null)
+            ?.let { runCatching { ModeButtonAction.valueOf(it) }.getOrNull() } ?: ModeButtonAction.SOURCE_CYCLE
+        set(value) = prefs.edit().putString(KEY_MODE_BUTTON, value.name).apply()
+
     // On by default (2026-11-04): a stereo with an external module connects wirelessly through it
     // out of the box, CarPlay included; the driver can still turn it off (Settings › Connection).
     /**
@@ -94,6 +100,7 @@ class CarLinkPreferences(context: Context) {
         private const val KEY_ROOT_MODE = "root_mode"
         private const val KEY_AUTO_CAR_HOTSPOT = "auto_car_hotspot"
         private const val KEY_AA_ON_SCREEN = "android_auto_on_screen"
+        private const val KEY_MODE_BUTTON = "mode_button_action"
         private const val KEY_PAUSED_AT = "auto_connect_paused_at"
         const val PAUSE_MILLIS = 10 * 60_000L
         private const val KEY_PAUSED = "auto_connect_paused"

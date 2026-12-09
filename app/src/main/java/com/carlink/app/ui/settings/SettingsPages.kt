@@ -30,6 +30,7 @@ import com.carlink.core.settings.AudioDelay
 import com.carlink.core.settings.ConnectionMethod
 import com.carlink.core.settings.Control
 import com.carlink.core.settings.DayNight
+import com.carlink.core.settings.ModeButtonAction
 import com.carlink.core.settings.SettingsCategory
 import com.carlink.core.settings.Tier
 
@@ -380,6 +381,28 @@ private fun LazyListScope.generalPage(ui: SettingsUi, actions: SettingsActions, 
                 GroupDivider()
                 LinkRow(stringResource(R.string.carlink_settings_floating_switcher_permission), actions::openOverlayPermission,
                     stringResource(R.string.carlink_settings_floating_switcher_permission_detail), external = true)
+            }
+            if (ui.connection.reglinkModeButton) {
+                GroupDivider()
+                SegmentedRow(
+                    title = stringResource(R.string.carlink_settings_mode_button),
+                    options = ModeButtonAction.entries.map {
+                        it to stringResource(
+                            when (it) {
+                                ModeButtonAction.SOURCE_CYCLE -> R.string.carlink_settings_mode_button_cycle
+                                ModeButtonAction.APP_SWITCHER -> R.string.carlink_settings_mode_button_appswitcher
+                            })
+                    },
+                    selected = ui.connection.modeButtonAction,
+                    onSelect = actions::setModeButtonAction,
+                    description = when {
+                        ui.connection.modeButtonAction == ModeButtonAction.APP_SWITCHER && !ui.connection.appSwitcherInstalled ->
+                            stringResource(R.string.carlink_settings_mode_button_appswitcher_missing)
+                        ui.connection.modeButtonAction == ModeButtonAction.APP_SWITCHER ->
+                            stringResource(R.string.carlink_settings_mode_button_detail_appswitcher)
+                        else -> stringResource(R.string.carlink_settings_mode_button_detail)
+                    },
+                )
             }
         }
     }

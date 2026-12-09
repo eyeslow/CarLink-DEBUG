@@ -11,6 +11,7 @@ import com.carlink.core.settings.ConnectionMethod
 import com.carlink.core.settings.Control
 import com.carlink.core.settings.DayNight
 import com.carlink.core.settings.InterfaceSize
+import com.carlink.core.settings.ModeButtonAction
 import com.carlink.core.settings.Picture
 import org.json.JSONObject
 
@@ -70,6 +71,7 @@ object SettingsBackup {
         Field(CARLINK, "wireless_on_external_bluetooth", Type.BOOL),
         Field(CARLINK, "use_android_bluetooth", Type.BOOL),
         Field(CARLINK, "android_auto_on_screen", Type.BOOL),
+        Field(CARLINK, "mode_button_action", Type.STRING, names<ModeButtonAction>()),
         Field(CARLINK, "floating_switcher", Type.BOOL),
         Field(CARLINK, "update_auto_check", Type.BOOL),
         Field(CARLINK, "theme_mode", Type.STRING, names<ThemeMode>()),

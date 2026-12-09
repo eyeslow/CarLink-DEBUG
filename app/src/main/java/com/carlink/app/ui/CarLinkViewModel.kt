@@ -15,6 +15,7 @@ import com.carlink.core.core.Transport
 import com.carlink.core.detect.BluetoothAvailability
 import com.carlink.core.detect.PairedPhone
 import com.carlink.core.detect.PhonesRepository
+import com.carlink.core.connection.CarLinkCore
 import com.carlink.core.connection.Connection
 import com.carlink.core.connection.SessionState
 import com.carlink.core.connection.WirelessPolicy
@@ -23,6 +24,7 @@ import com.shilapi.xcertplay.AirPlayPersistence
 import kotlinx.coroutines.flow.map
 import com.carlink.core.settings.CarLinkPreferences
 import com.carlink.core.settings.ConnectionMethod
+import com.carlink.core.settings.ModeButtonAction
 import com.carlink.core.settings.WifiEnvironmentReader
 import com.carlink.core.settings.UnifiedSettings
 import com.carlink.core.settings.UnifiedSettingsStore
@@ -84,6 +86,12 @@ data class ConnectionPrefs(
      * does not support as phones, e.g. a Samsung tablet, it is off and Self Mode can only fail.
      */
     val androidAutoCanRunCar: Boolean = false,
+    /** Reglink Mode button only: CarLink's source cycle or AppSwitcher. */
+    val modeButtonAction: ModeButtonAction = ModeButtonAction.SOURCE_CYCLE,
+    /** This is a Reglink unit, so the Mode-button row applies. */
+    val reglinkModeButton: Boolean = false,
+    /** AppSwitcher (`com.thf.AppSwitcher`) is installed. */
+    val appSwitcherInstalled: Boolean = false,
 )
 
 /** Home's "Run Android Auto on this screen": the switch is on, Android Auto is here, and Home is idle. */
@@ -757,6 +765,13 @@ class CarLinkViewModel(application: Application) : AndroidViewModel(application)
         com.carlink.app.switcher.SwitcherController.onSettingChanged()
     }
 
+    /** Settings › General › Mode button: CarLink's source cycle or AppSwitcher (Reglink units). */
+    fun setModeButtonAction(action: ModeButtonAction) {
+        preferences.modeButtonAction = action
+        _connection.value = readConnection()
+        com.carlink.core.diagnostics.EventLog.add("CarLink", "Mode button: ${action.name}")
+    }
+
     // ---- Other screens -----------------------------------------------------------------
 
     // Engine settings are edited natively in CarLink's Settings (ui/settings); the engines' own
@@ -803,7 +818,12 @@ class CarLinkViewModel(application: Application) : AndroidViewModel(application)
         androidAutoCanRunCar = runCatching {
             app.packageManager.queryIntentActivities(
                 Intent("com.google.android.gms.carsetup.START_DUPLEX").setPackage(ANDROID_AUTO_PACKAGE), 0).isNotEmpty()
-        }.getOrDefault(false))
+        }.getOrDefault(false),
+        modeButtonAction = preferences.modeButtonAction,
+        reglinkModeButton = CarLinkCore.isReglink(app),
+        appSwitcherInstalled = runCatching {
+            app.packageManager.getPackageInfo(com.carlink.core.settings.APP_SWITCHER_PACKAGE, 0)
+        }.isSuccess)
 
     fun setAndroidAutoOnScreen(on: Boolean) {
         preferences.androidAutoOnScreen = on

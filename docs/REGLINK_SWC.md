@@ -68,6 +68,11 @@ stereo's own `modeSwitch()` runs. The source cycle closes CarLink's floating pan
 is open. "Last other app" comes from the stereo's `navbar.focus_window` shared variable
 (`ReglinkFocus`), with the recent-task search and the stereo's own Home as fallbacks.
 
+Settings › General › Mode button (shown only on a Reglink unit) can instead choose
+**AppSwitcher**: a short press opens `com.thf.AppSwitcher` and the Mode key is **not consumed**,
+so the stereo/AppSwitcher keeps its own handling. Double-press and the CarLink panel behaviour
+belong to the CarLink option; long-press stays the stereo's mute in both.
+
 A long press (600 ms) of Next or Previous is a seek: CarPlay gets a held Fast Forward/Rewind
 (`CarPlayHostIntegration.holdMediaButton`; the session declares the seek keys because
 `CarPlaySettingsPolicy` enables DiPlay's `wheelLongPressSeek` for Reglink), Android Auto gets

@@ -277,6 +277,13 @@
     <string name="carlink_settings_floating_switcher_detail">A small button over CarPlay and Android Auto to switch phones, open CarLink or disconnect</string>
     <string name="carlink_settings_floating_switcher_permission">Allow display over other apps</string>
     <string name="carlink_settings_floating_switcher_permission_detail">Android needs this before CarLink can show the button</string>
+    <!-- Reglink head units only: what a short press of the stereo's Mode button does. -->
+    <string name="carlink_settings_mode_button">Mode button</string>
+    <string name="carlink_settings_mode_button_cycle">CarLink</string>
+    <string name="carlink_settings_mode_button_appswitcher">AppSwitcher</string>
+    <string name="carlink_settings_mode_button_detail">A short press cycles the projection, CarLink Home and the last app. A double press hides or shows the floating button.</string>
+    <string name="carlink_settings_mode_button_detail_appswitcher">A short press opens AppSwitcher and leaves Mode to it.</string>
+    <string name="carlink_settings_mode_button_appswitcher_missing">AppSwitcher (com.thf.AppSwitcher) is not installed. Install it from Google Play to use this option.</string>
     <!-- Settings › Car › Car brand (core settings/CarBrand), also the setup's car step. Brand names come from CarBrand.displayName. -->
     <string name="carlink_settings_car_brand">Car brand</string>
     <string name="carlink_settings_car_brand_detail">BYD adds its DiLink extras; other brands only label this car</string>

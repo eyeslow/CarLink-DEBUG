@@ -176,6 +176,7 @@ fun SettingsScreen(vm: CarLinkViewModel, onBack: () -> Unit, navigate: (Route) -
             override fun setAutoConnectUsb(on: Boolean) = vm.setAutoConnectUsb(on)
             override fun setStartOnBoot(on: Boolean) = vm.setStartOnBoot(on)
             override fun setFloatingSwitcher(on: Boolean) = vm.setFloatingSwitcher(on)
+            override fun setModeButtonAction(action: com.carlink.core.settings.ModeButtonAction) = vm.setModeButtonAction(action)
             override fun setWirelessOnExternalBluetooth(on: Boolean) = vm.setWirelessOnExternalBluetooth(on)
             override fun setUseStereoBluetooth(on: Boolean) = vm.setUseStereoBluetooth(on)
             override fun setRootMode(on: Boolean) = vm.setRootMode(on)

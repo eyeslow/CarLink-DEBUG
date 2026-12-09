@@ -78,6 +78,8 @@ interface SettingsActions {
     fun setAutoConnectUsb(on: Boolean) {}
     fun setStartOnBoot(on: Boolean) {}
     fun setFloatingSwitcher(on: Boolean) {}
+    /** Settings › General: what a Reglink Mode short press does (CarLink cycle or AppSwitcher). */
+    fun setModeButtonAction(action: com.carlink.core.settings.ModeButtonAction) {}
     /** "Wireless through the stereo's Bluetooth module (experimental)" (CarLinkPreferences.wirelessOnExternalBluetooth). */
     fun setWirelessOnExternalBluetooth(on: Boolean) {}
     /** "Always use the stereo's Bluetooth" (CarLinkPreferences.useStereoBluetooth; Home's chooser). */

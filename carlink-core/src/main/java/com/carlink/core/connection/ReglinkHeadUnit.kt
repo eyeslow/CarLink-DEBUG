@@ -16,6 +16,9 @@ import android.view.KeyEvent
 import com.carlink.core.connection.aa.AaProtocol
 import com.carlink.core.core.Engine
 import com.carlink.core.diagnostics.EventLog
+import com.carlink.core.settings.APP_SWITCHER_PACKAGE
+import com.carlink.core.settings.CarLinkPreferences
+import com.carlink.core.settings.ModeButtonAction
 import com.shilapi.xcertplay.CarPlayHostIntegration
 import com.shilapi.xcertplay.airplay.CarPlayMediaButton
 
@@ -32,6 +35,7 @@ import com.shilapi.xcertplay.airplay.CarPlayMediaButton
  */
 internal class ReglinkHeadUnit private constructor(private val app: Context) {
     private val main = Handler(Looper.getMainLooper())
+    private val preferences = CarLinkPreferences(app)
 
     @Volatile private var engine: Engine? = null
     private var connection: ServiceConnection? = null
@@ -175,13 +179,18 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
     private fun onKey(event: ReglinkEvent): Boolean {
         val action = ReglinkKeys.action(event.code) ?: return false
         val engine = engine ?: return false
+        val shortPress = event.holdTime == 0
+        // AppSwitcher mode: open it on a short press and leave the Mode key to the stereo/AppSwitcher.
+        if (action == ReglinkKeyAction.MODE && preferences.modeButtonAction == ModeButtonAction.APP_SWITCHER) {
+            if (event.action == ACTION_UP && shortPress) main.post { openAppSwitcher() }
+            return false
+        }
         // Mode is CarLink's own only where the host can handle it; otherwise the stereo's
         // modeSwitch must keep it.
         if (action == ReglinkKeyAction.MODE &&
             !runCatching { CarLinkCore.config.host.canHandleModeKey(app) }.getOrDefault(false)) {
             return false
         }
-        val shortPress = event.holdTime == 0
         when (event.action) {
             ACTION_DOWN -> {
                 // Next/Previous wait for the release: a tap becomes one click, a hold becomes a seek.
@@ -281,6 +290,16 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
     private fun cancelModeTap() {
         pendingModeTap?.let { main.removeCallbacks(it) }
         pendingModeTap = null
+    }
+
+    private fun openAppSwitcher() {
+        val launch = app.packageManager.getLaunchIntentForPackage(APP_SWITCHER_PACKAGE) ?: run {
+            note("AppSwitcher not installed")
+            return
+        }
+        runCatching {
+            app.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED))
+        }.onFailure { note("AppSwitcher launch failed") }
     }
 
     private fun deliver(engine: Engine, action: ReglinkKeyAction, shortPress: Boolean) {
