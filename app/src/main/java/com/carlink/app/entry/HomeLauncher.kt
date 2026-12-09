@@ -58,6 +58,9 @@ object HomeLauncher : CarLinkHost {
     override fun canHandleModeKey(context: Context): Boolean =
         com.carlink.app.switcher.SwitcherController.canHandleModeKey()
 
+    override fun isProjectionInFront(context: Context): Boolean =
+        com.carlink.app.switcher.SwitcherController.isProjectionInFront()
+
     private fun notify(context: Context, intent: Intent, phoneName: String?) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         if (Build.VERSION.SDK_INT >= 26) {

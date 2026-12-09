@@ -65,6 +65,9 @@ interface CarLinkHost {
 
     /** Whether the host can handle the Mode key now. */
     fun canHandleModeKey(context: Context): Boolean = false
+
+    /** The projection (CarPlay/Android Auto) is the resumed screen: the Reglink Mode key is CarLink's. */
+    fun isProjectionInFront(context: Context): Boolean = false
 }
 
 /**

@@ -36,6 +36,9 @@ import com.shilapi.xcertplay.airplay.CarPlayMediaButton
 internal class ReglinkHeadUnit private constructor(private val app: Context) {
     private val main = Handler(Looper.getMainLooper())
     private val preferences = CarLinkPreferences(app)
+    private val appSwitcherInstalled by lazy {
+        runCatching { app.packageManager.getLaunchIntentForPackage(APP_SWITCHER_PACKAGE) != null }.getOrDefault(false)
+    }
 
     @Volatile private var engine: Engine? = null
     private var connection: ServiceConnection? = null
@@ -180,15 +183,29 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
         val action = ReglinkKeys.action(event.code) ?: return false
         val engine = engine ?: return false
         val shortPress = event.holdTime == 0
-        // AppSwitcher mode: a short press opens it and leaves the Mode key to the stereo/AppSwitcher;
-        // a double press still toggles CarLink's floating button. The key is never consumed here.
+        // AppSwitcher mode: while the projection is in front CarLink owns Mode, launches AppSwitcher
+        // once and consumes that press (so the stereo's own modeSwitch does not run). While another
+        // screen such as AppSwitcher is in front, Mode is released to it; a double press still
+        // toggles CarLink's floating button.
         if (action == ReglinkKeyAction.MODE && preferences.modeButtonAction == ModeButtonAction.APP_SWITCHER) {
-            when (event.action) {
-                ACTION_UP -> if (shortPress) main.post { onModeTap(openSwitcher = true) }
-                ACTION_HOLD -> main.post { cancelModeTap(); lastModeTapAt = 0L }
-                else -> Unit
+            val projectionFront = runCatching { CarLinkCore.config.host.isProjectionInFront(app) }.getOrDefault(false)
+            if (!projectionFront || !appSwitcherInstalled) {
+                if (event.action == ACTION_UP && shortPress) main.post { onModeTap(ModeSingle.NONE) }
+                if (event.action == ACTION_HOLD) main.post { cancelModeTap(); lastModeTapAt = 0L }
+                return false
             }
-            return false
+            return when (event.action) {
+                ACTION_DOWN -> true
+                ACTION_UP -> {
+                    if (shortPress) main.post { onModeTap(ModeSingle.APP_SWITCHER) }
+                    true
+                }
+                ACTION_HOLD -> {
+                    main.post { cancelModeTap(); lastModeTapAt = 0L }
+                    false // the stereo's own mute
+                }
+                else -> false
+            }
         }
         // Mode is CarLink's own only where the host can handle it; otherwise the stereo's
         // modeSwitch must keep it.
@@ -219,7 +236,7 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
                     }
                     return true
                 }
-                if (action == ReglinkKeyAction.MODE && shortPress) main.post { onModeTap(openSwitcher = false) }
+                if (action == ReglinkKeyAction.MODE && shortPress) main.post { onModeTap(ModeSingle.CYCLE) }
                 else main.post { deliver(engine, action, shortPress) }
                 return true
             }
@@ -270,11 +287,13 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
     private fun seekKeyCode(action: ReglinkKeyAction): Int =
         if (action == ReglinkKeyAction.NEXT) KeyEvent.KEYCODE_MEDIA_FAST_FORWARD else KeyEvent.KEYCODE_MEDIA_REWIND
 
+    private enum class ModeSingle { CYCLE, APP_SWITCHER, NONE }
+
     /**
-     * One short Mode press runs the source cycle (or opens AppSwitcher); a second inside
-     * [DOUBLE_PRESS_MILLIS] cancels that and toggles the floating button instead. Runs on main.
+     * One short Mode press runs [single]; a second inside [DOUBLE_PRESS_MILLIS] cancels that and
+     * toggles the floating button instead. Runs on the main thread.
      */
-    private fun onModeTap(openSwitcher: Boolean) {
+    private fun onModeTap(single: ModeSingle) {
         val now = SystemClock.uptimeMillis()
         if (now - lastModeTapAt <= DOUBLE_PRESS_MILLIS) {
             cancelModeTap()
@@ -283,13 +302,17 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
             return
         }
         lastModeTapAt = now
-        val single = Runnable {
+        val run = Runnable {
             pendingModeTap = null
             lastModeTapAt = 0L
-            if (openSwitcher) openAppSwitcher() else runCatching { CarLinkCore.config.host.onModeKey(app) }
+            when (single) {
+                ModeSingle.CYCLE -> runCatching { CarLinkCore.config.host.onModeKey(app) }
+                ModeSingle.APP_SWITCHER -> openAppSwitcher()
+                ModeSingle.NONE -> Unit
+            }
         }
-        pendingModeTap = single
-        main.postDelayed(single, DOUBLE_PRESS_MILLIS)
+        pendingModeTap = run
+        main.postDelayed(run, DOUBLE_PRESS_MILLIS)
     }
 
     private fun cancelModeTap() {

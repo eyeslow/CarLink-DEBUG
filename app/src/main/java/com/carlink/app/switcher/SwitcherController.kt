@@ -180,6 +180,9 @@ object SwitcherController {
     /** Whether the Reglink Mode key belongs to CarLink now. Reglink units only. */
     fun canHandleModeKey(): Boolean = installed && CarLinkCore.isReglink(app)
 
+    /** CarPlay or Android Auto is the resumed projection: the Reglink Mode key belongs to CarLink. */
+    fun isProjectionInFront(): Boolean = front.projections.isNotEmpty()
+
     /**
      * A Reglink Mode short press: projection → CarLink Home → the last other app → projection.
      * The floating panel, if open, is dismissed first (one press gets the driver back to a screen).
