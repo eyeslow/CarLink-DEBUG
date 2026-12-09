@@ -391,9 +391,10 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
         private const val ACTION = "com.reglink.action.DroidCarService"
         private const val CLIENT_ID = "carlink"
         private const val RECONNECT_MILLIS = 1_000L
-        // Longer than KeyService's first hold event (400 ms) but shorter than its 600 ms long-press
-        // action, so a hold cancels the single source cycle before the stereo's mute fires.
-        private const val DOUBLE_PRESS_MILLIS = 500L
+        // How long a single press waits for a second one before it runs. A long press never
+        // schedules a single (its key-up carries a non-zero holdTime, and a HOLD cancels any
+        // earlier pending tap), so this only trades single-press latency for a slower double tap.
+        private const val DOUBLE_PRESS_MILLIS = 300L
         private const val SEEK_HOLD_MILLIS = 600L
 
         private const val ACTION_DOWN = 1
