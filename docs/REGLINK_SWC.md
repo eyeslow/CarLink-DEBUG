@@ -59,14 +59,18 @@ the stereo's own handling (fast seek, mute).
 | Voice / Siri | 21 | `CarPlayHostIntegration.requestSiri()` | `COMMAND_VOICE` (Assistant) |
 | Answer call | 22 | `CarPlayHostIntegration.answerCall()` | `KEYCODE_CALL` |
 | Hang up | 23 | `CarPlayHostIntegration.endCall()` | `KEYCODE_ENDCALL` |
-| Mode, short press | 18 | projection → CarLink Home → last other app → projection | same |
+| Mode, short press | 18 | projection → CarLink Home → the stereo's radio → projection | same |
 | Mode, double press | 18 | show/hide the floating CarLink button | same |
 | Mode, long press | 18 | the stereo's own mute toggle | same |
 
 Mode is CarLink's own only while a session runs; otherwise the key is not consumed and the
 stereo's own `modeSwitch()` runs. The source cycle closes CarLink's floating panel first when it
-is open. "Last other app" comes from the stereo's `navbar.focus_window` shared variable
-(`ReglinkFocus`), with the recent-task search and the stereo's own Home as fallbacks.
+is open. Before the radio opens, CarLink pauses the projection (CarPlay's `PAUSE`, Android Auto's
+`KEYCODE_MEDIA_PAUSE`) so the two sources do not play at once. The radio is
+`com.reglink.action.radio` (`com.reglink.apps.radio/.RadioActivity`), the action Reglink's own
+source keys use. If the stereo has no radio app, the cycle falls back to the last other app from
+the stereo's `navbar.focus_window` shared variable (`ReglinkFocus`), then to the recent-task
+search and the stereo's own Home.
 
 A long press (600 ms) of Next or Previous is a seek: CarPlay gets a held Fast Forward/Rewind
 (`CarPlayHostIntegration.holdMediaButton`; the session declares the seek keys because
