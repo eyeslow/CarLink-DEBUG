@@ -45,6 +45,10 @@
         <package android:name="com.fyt.screenbutton" />
         <!-- Joying/QZD CarService (IRemote binder): QzdHeadUnit. -->
         <package android:name="com.car.service" />
+        <!-- Reglink key service (DroidCarService binder): ReglinkHeadUnit. -->
+        <package android:name="com.reglink.services" />
+        <!-- Reglink's own FM radio, opened by the Mode source cycle. -->
+        <package android:name="com.reglink.apps.radio" />
         <!-- Changan/Coagent (ChinaTSP) voice assistant, the marker of that firmware: CoagentUnit. -->
         <package android:name="com.chinatsp.ifly" />
         <intent>

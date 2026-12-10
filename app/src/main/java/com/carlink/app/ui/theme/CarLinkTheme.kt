@@ -10,6 +10,8 @@ import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalConfiguration
@@ -18,6 +20,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.carlink.core.connection.CarLinkCore
 import kotlin.math.min
 
 enum class ThemeMode { FOLLOW_SYSTEM, DARK, LIGHT }
@@ -56,12 +59,17 @@ fun CarLinkTheme(
     liteRendering: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    val context = LocalContext.current
+    val reglink = remember(context) { CarLinkCore.isReglink(context) }
+    val stereoNight by CarLinkCore.stereoNight.collectAsState()
     val dark = when (themeMode) {
-        ThemeMode.FOLLOW_SYSTEM -> isSystemInDarkTheme()
+        // Only a Reglink stereo's day_mode is the new car signal here. On it, "follow system"
+        // follows the car (many head units never switch Android's own night mode); every other
+        // unit keeps Android's day/night exactly as before.
+        ThemeMode.FOLLOW_SYSTEM -> if (reglink) stereoNight ?: isSystemInDarkTheme() else isSystemInDarkTheme()
         ThemeMode.DARK -> true
         ThemeMode.LIGHT -> false
     }
-    val context = LocalContext.current
     val systemDensity = LocalDensity.current
     // The car canvas follows the physical screen, not the window, so split screen keeps sizes.
     val screenShortSidePx = remember(context) { screenShortSidePx(context) }

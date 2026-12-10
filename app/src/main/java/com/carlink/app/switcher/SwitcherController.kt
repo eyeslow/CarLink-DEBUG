@@ -3,6 +3,7 @@ package com.carlink.app.switcher
 import android.app.Application
 import android.content.BroadcastReceiver
 import android.content.ComponentCallbacks
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -20,6 +21,7 @@ import android.view.Display
 import android.view.KeyEvent
 import android.view.WindowInsets
 import android.view.WindowManager
+import android.widget.Toast
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -43,11 +45,14 @@ import com.carlink.app.ui.switcher.switcherContent
 import com.carlink.app.ui.theme.CarLinkTheme
 import com.carlink.app.ui.theme.UiProfile
 import com.carlink.app.ui.theme.UiProfileDetector
+import com.andrerinas.openheadunit.aap.AapProjectionActivity
+import com.carlink.core.connection.CarLinkCore
 import com.carlink.core.connection.CarPlaySettingsPolicy
 import com.carlink.core.connection.Connection
 import com.carlink.core.connection.SessionRequest
 import com.carlink.core.connection.SessionState
 import com.carlink.core.connection.aa.AaLiveSize
+import com.carlink.core.connection.aa.AaMediaKey
 import com.carlink.core.connection.aa.AaSessionSettings
 import com.carlink.core.connection.toLinkState
 import com.carlink.core.core.Engine
@@ -60,6 +65,7 @@ import com.carlink.core.settings.WheelKeyBroadcasts
 import com.shilapi.xcertplay.AirPlayPersistence
 import com.shilapi.xcertplay.CarPlayHostActivity
 import com.shilapi.xcertplay.CarPlayHostIntegration
+import com.shilapi.xcertplay.airplay.CarPlayMediaButton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -89,6 +95,10 @@ object SwitcherController {
     private const val PREFS = "carlink_switcher"
     private const val IDLE_FADE_MS = 4_000L
     private const val IDLE_ALPHA = 0.55f
+    // The stereo's own FM radio. `com.reglink.action.radio` is the action its source keys use.
+    private const val REGLINK_RADIO_ACTION = "com.reglink.action.radio"
+    private const val REGLINK_RADIO_PACKAGE = "com.reglink.apps.radio"
+    private const val REGLINK_RADIO_ACTIVITY = "com.reglink.apps.radio.RadioActivity"
 
     private lateinit var app: Application
     private val main = Handler(Looper.getMainLooper())
@@ -169,6 +179,93 @@ object SwitcherController {
     /** The driver changed the setting (Settings › General). */
     fun onSettingChanged() {
         if (installed) evaluate()
+    }
+
+    /** Whether the Reglink Mode key belongs to CarLink now. Reglink units only. */
+    fun canHandleModeKey(): Boolean = installed && CarLinkCore.isReglink(app)
+
+    /**
+     * A Reglink Mode short press: projection → CarLink Home → the stereo's own FM Radio →
+     * projection. The floating panel/prompt are not special-cased; a task change lets
+     * [evaluate] close them.
+     */
+    fun onModeKey(): Boolean {
+        if (!canHandleModeKey()) return false
+        return when {
+            front.projections.isNotEmpty() -> showHome()
+            front.carLinkScreenInFront -> showRadioOrProjection()
+            else -> showProjection()
+        }
+    }
+
+    /** The Mode key's double press: the floating CarLink button disappears or comes back. */
+    fun toggleFloatingButton(): Boolean {
+        if (!canHandleModeKey() || !canDrawOverlays()) return false
+        preferences.floatingSwitcher = !preferences.floatingSwitcher
+        if (!preferences.floatingSwitcher) closePanel()
+        evaluate()
+        return true
+    }
+
+    /** Bring CarLink's Home to the front. */
+    private fun showHome(): Boolean = runCatching {
+        app.startActivity(HomeActivity.intent(app).addFlags(
+            Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP))
+        true
+    }.getOrDefault(false)
+
+    /**
+     * Home → FM Radio. Pause the projection first (when the radio exists) so the two sources do
+     * not play at once; if the radio is missing, say so and go back to the projection.
+     */
+    private fun showRadioOrProjection(): Boolean {
+        val radio = radioIntent() ?: run {
+            Toast.makeText(app, R.string.carlink_reglink_radio_missing, Toast.LENGTH_SHORT).show()
+            return showProjection()
+        }
+        pauseProjectionMedia()
+        return runCatching {
+            app.startActivity(radio)
+            true
+        }.getOrElse {
+            Toast.makeText(app, R.string.carlink_reglink_radio_missing, Toast.LENGTH_SHORT).show()
+            showProjection()
+        }
+    }
+
+    /** The stereo's own FM radio: the action its source keys use, then the explicit activity. */
+    private fun radioIntent(): Intent? {
+        val byAction = Intent(REGLINK_RADIO_ACTION).addCategory(Intent.CATEGORY_DEFAULT)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (runCatching { app.packageManager.resolveActivity(byAction, 0) }.getOrNull() != null) return byAction
+        val component = ComponentName(REGLINK_RADIO_PACKAGE, REGLINK_RADIO_ACTIVITY)
+        val byComponent = Intent().setComponent(component).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return if (runCatching { app.packageManager.resolveActivity(byComponent, 0) }.getOrNull() != null) byComponent else null
+    }
+
+    /** Pause the projection before the radio starts, so only one source is audible. */
+    private fun pauseProjectionMedia() {
+        when (sessionEngine()) {
+            Engine.CARPLAY -> CarPlayHostIntegration.sendMediaButton(CarPlayMediaButton.PAUSE)
+            Engine.ANDROID_AUTO -> {
+                AaMediaKey.send(app, KeyEvent.KEYCODE_MEDIA_PAUSE, down = true)
+                AaMediaKey.send(app, KeyEvent.KEYCODE_MEDIA_PAUSE, down = false)
+            }
+            null -> Unit
+        }
+    }
+
+    /** Bring the running engine's projection back to the front. */
+    private fun showProjection(): Boolean {
+        val intent = when (sessionEngine()) {
+            Engine.CARPLAY -> Intent(app, CarPlayHostActivity::class.java)
+            Engine.ANDROID_AUTO -> Intent(app, AapProjectionActivity::class.java)
+            null -> return false
+        }
+        return runCatching {
+            app.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+            true
+        }.getOrDefault(false)
     }
 
     private fun observeSession() {

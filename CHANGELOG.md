@@ -6,6 +6,10 @@ is what the in-app update popup shows.
 
 ## [Unreleased]
 - Mazda can now be chosen as the car brand during setup or in Settings › Car › Car brand. Like every make except BYD it is a label: the phone and both engines see the same generic profile as before.
+- Steering-wheel buttons now work on Reglink stereos (CMENZX80/MTK6580 and similar): next/previous, play/pause, Siri or the Assistant, answer and hang up over CarPlay or Android Auto, and the Mode button opens CarLink's panel. Volume, power and the stereo's own app buttons are left to the stereo.
+- Automatic day/night now follows the car's headlights on Reglink stereos too: CarLink's screens, CarPlay and Android Auto switch to their dark look when the lights come on, like they already do on FYT, Joying and Changan stereos. A manual Day or Night choice still wins.
+- On Reglink stereos, a short Mode press now cycles projection → CarLink Home → the stereo's own FM Radio → projection, pausing the projection first so two sources do not play at once. A double press hides or shows the floating CarLink button. If the FM Radio app is missing, CarLink says so and returns to the projection.
+- Holding Next or Previous on a Reglink stereo now fast-forwards or rewinds; a normal press still changes one track.
 - The floating CarLink button now goes all the way to the left or right edge where you drop it. It used to stop well short of the driver's side to keep clear of CarPlay's dock, so a button you had parked next to the dock may now sit at the very edge; drag it back if it covers an icon (#130, reported by gongloo).
 - The floating panel's Dimmer levels (Off · 1 · 2 · 3) no longer spill out of their buttons on stereos with a larger font size (#130).
 - Settings opened from CarPlay's or Android Auto's CarLink tile: Back now goes to CarLink's Home (to disconnect or switch phones) instead of straight back to the picture. "Return to CarPlay" on Settings and on Home still goes back in one tap (#130).
