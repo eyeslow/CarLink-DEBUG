@@ -1,7 +1,6 @@
 package com.carlink.core.connection
 
 import android.app.Application
-import android.content.ComponentName
 import android.content.Context
 import android.os.Build
 import android.os.Handler
@@ -15,7 +14,6 @@ import com.carlink.core.core.PhoneKind
 import com.carlink.core.diagnostics.EventLog
 import com.carlink.core.entry.UsbWatcher
 import com.shilapi.xcertplay.AirPlayPersistence
-import kotlinx.coroutines.flow.StateFlow
 
 /**
  * What the backend needs from the app that hosts it. CarLink implements it with
@@ -53,18 +51,6 @@ interface CarLinkHost {
      * Once per call, from a background thread.
      */
     fun onCallMicrophoneConflict(context: Context) {}
-
-    /**
-     * A Reglink head unit's Mode key, short press: rotate projection → CarLink Home → the last
-     * other app → projection. Returns true when the host handled it.
-     */
-    fun onModeKey(context: Context): Boolean = false
-
-    /** The Mode key's double press: show/hide the floating switcher's button. */
-    fun onFloatingSwitcherToggle(context: Context): Boolean = false
-
-    /** Whether the host can handle the Mode key now. */
-    fun canHandleModeKey(context: Context): Boolean = false
 }
 
 /**
@@ -95,22 +81,6 @@ object CarLinkCore {
         get() = installed ?: error("CarLinkCore.install(application, config) was not called")
 
     /**
-     * The car's headlights as night (true)/day (false), when the stereo reports them (FYT, Joying,
-     * Coagent, Reglink or `SETTING_SCREEN_ILL`); null elsewhere. CarLink's Automatic theme follows
-     * it in place of Android's own day/night.
-     */
-    val stereoNight: StateFlow<Boolean?> get() = HeadUnitSignals.night
-
-    /**
-     * The last non-CarLink screen focused before CarLink, as a Reglink stereo reports it; null on
-     * other devices or before any focus change. The Mode source cycle uses it.
-     */
-    fun lastOtherApp(context: Context): ComponentName? = ReglinkFocus.lastOther(context)
-
-    /** This device runs the Reglink head unit key service (`com.reglink.services`). */
-    fun isReglink(context: Context): Boolean = ReglinkHeadUnit.present(context)
-
-    /**
      * Installs the engines' hooks for this process. Main process: the connection log
      * (`files/logs/carlink.log`), the CarPlay hooks and waiting view, USB watching, and (after
      * [STARTUP_DEFER_MILLIS]) a warm ":aa" process and the decoder probe. ":aa": the Android Auto
@@ -122,7 +92,6 @@ object CarLinkCore {
         com.carlink.core.detect.UsbAttachTimes.watch(app)
         com.carlink.core.settings.CoagentUnit.install(app) // Changan/Coagent units only (#99)
         ScreenIll.install(app) // units with SETTING_SCREEN_ILL only (#125)
-        ReglinkLights.install(app) // Reglink day_mode / headlight broadcast (both processes)
         if (isAndroidAutoProcess(app)) {
             nameCarForPhone(app, config.accessoryName)
             // No sticky or self-restarting engine (DA§10.6.1), no BYD window claim off a BYD
@@ -145,7 +114,6 @@ object CarLinkCore {
             CarPlayWaitingView.register(config.waitingView)
             UsbWatcher.get(app).start()
             HeadUnitSignals.install(app)
-            ReglinkFocus.install(app) // last non-CarLink screen for the Mode source cycle
             app.registerComponentCallbacks(MemoryTrimmer)
             deferStartupWork(app)
         }

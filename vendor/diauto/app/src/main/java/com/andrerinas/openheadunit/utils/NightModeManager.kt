@@ -225,24 +225,17 @@ class NightModeManager(
                 }
             }
             Settings.NightMode.CAR_SIGNAL -> {
-                // CarLink: a host-supplied state (Reglink's day_mode/headlight broadcast) wins;
-                // otherwise many Chinese aftermarket head units (e.g. OLEDPRO) expose the car's
+                // Many Chinese aftermarket head units (e.g. OLEDPRO) expose the car's
                 // ILL+ headlight signal as Settings.System.car_mode (0 = day, 1 = night).
-                val hostNight = com.andrerinas.openheadunit.HostIntegration.carSignalNight // CarLink
-                if (hostNight != null) {
-                    isNight = hostNight
-                    AppLog.d("NightModeManager: CAR_SIGNAL host=$hostNight")
+                val carMode = try {
+                    SystemSettings.System.getInt(context.contentResolver, com.andrerinas.openheadunit.HostIntegration.carSignalKey) // CarLink
+                } catch (_: Exception) { -1 }
+                if (carMode >= 0) {
+                    isNight = carMode != com.andrerinas.openheadunit.HostIntegration.carSignalDayValue // CarLink
+                    AppLog.d("NightModeManager: CAR_SIGNAL car_mode=$carMode isNight=$isNight")
                 } else {
-                    val carMode = try {
-                        SystemSettings.System.getInt(context.contentResolver, com.andrerinas.openheadunit.HostIntegration.carSignalKey) // CarLink
-                    } catch (_: Exception) { -1 }
-                    if (carMode >= 0) {
-                        isNight = carMode != com.andrerinas.openheadunit.HostIntegration.carSignalDayValue // CarLink
-                        AppLog.d("NightModeManager: CAR_SIGNAL car_mode=$carMode isNight=$isNight")
-                    } else {
-                        AppLog.w("NightModeManager: CAR_SIGNAL key 'car_mode' not present; keeping previous state")
-                        isNight = lastEmittedValue ?: false
-                    }
+                    AppLog.w("NightModeManager: CAR_SIGNAL key 'car_mode' not present; keeping previous state")
+                    isNight = lastEmittedValue ?: false
                 }
             }
             // Delegate to standard calculator for other modes (Auto, Day, Night, Manual)
