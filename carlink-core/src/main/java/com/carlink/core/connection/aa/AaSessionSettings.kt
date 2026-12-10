@@ -43,8 +43,7 @@ object AaSessionSettings {
      * @param wifi the car's Wi-Fi right now; Same Wi-Fi needs its client interface and the router's BSSID.
      * @param moduleRoute the stereo's Bluetooth module route the driver opted into (DeviceEnvironment.moduleRoute).
      * @param bydHeadUnit this screen is a BYD DiLink head unit ([VehicleProfile.detect]), not just set to the BYD brand.
-     * @param stereoLights the stereo reports its headlights ([com.carlink.core.connection.HeadUnitSignals]:
-     *   FYT/Joying `car_mode`, Coagent `show_mode`, Reglink `day_mode` or `SETTING_SCREEN_ILL`).
+     * @param stereoLights an FYT/Joying stereo reports its headlights ([com.carlink.core.connection.HeadUnitSignals]).
      */
     fun values(
         settings: UnifiedSettings,
