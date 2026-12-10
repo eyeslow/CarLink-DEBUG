@@ -10,6 +10,8 @@ is what the in-app update popup shows.
 - Automatic day/night now follows the car's headlights on Reglink stereos too: CarLink's screens, CarPlay and Android Auto switch to their dark look when the lights come on, like they already do on FYT, Joying and Changan stereos. A manual Day or Night choice still wins.
 - On Reglink stereos, a short Mode press now cycles projection → CarLink Home → the stereo's own FM Radio → projection, pausing the projection first so two sources do not play at once. A double press hides or shows the floating CarLink button. If the FM Radio app is missing, CarLink says so and returns to the projection.
 - Holding Next or Previous on a Reglink stereo now fast-forwards or rewinds; a normal press still changes one track.
+- Holding Volume up or down on a Reglink stereo now keeps changing the volume, one step at 500 ms and then every 200 ms, instead of stopping at one step.
+- The Mazda steering-wheel voice button now opens Siri or the Assistant, and both phone-key byte pairs (0x30/0x31 and 0x17/0x18) are accepted.
 - The floating CarLink button now goes all the way to the left or right edge where you drop it. It used to stop well short of the driver's side to keep clear of CarPlay's dock, so a button you had parked next to the dock may now sit at the very edge; drag it back if it covers an icon (#130, reported by gongloo).
 - The floating panel's Dimmer levels (Off · 1 · 2 · 3) no longer spill out of their buttons on stereos with a larger font size (#130).
 - Settings opened from CarPlay's or Android Auto's CarLink tile: Back now goes to CarLink's Home (to disconnect or switch phones) instead of straight back to the picture. "Return to CarPlay" on Settings and on Home still goes back in one tap (#130).
