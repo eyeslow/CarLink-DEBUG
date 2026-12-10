@@ -43,13 +43,16 @@ CarLink ReglinkHeadUnit                   (background IKeyCallback, only while a
 `com.reglink.parcel.KeyEvent` is written to the parcel as `code:int`, `action:byte`,
 `timestamp:long`, `handleCount:int`, `from:byte`, `holdTime:int`, `modelKey:int`, `stringKey`.
 
-Actions: down `1`, up `3`, hold `5`. A short press has `holdTime == 0`. A Next/Previous hold
-becomes a seek (see below); other long presses are left to the stereo's own handling (mute).
+Actions: down `1`, up `3`, hold `5`. A short press has `holdTime == 0`. Next/Previous holds seek
+and Volume holds repeat (see below); other long presses are left to the stereo's own handling
+(mute).
 
 ## What CarLink does with them
 
 | Button | Reglink code | CarPlay | Android Auto |
 |---|---:|---|---|
+| Volume up | 16 | local `IMediaService` repeat | local `IMediaService` repeat |
+| Volume down | 17 | local `IMediaService` repeat | local `IMediaService` repeat |
 | Previous | 65 | `CarPlayMediaButton.PREVIOUS`; held: `REWIND` | `KEYCODE_MEDIA_PREVIOUS`; held: `KEYCODE_MEDIA_REWIND` |
 | Next | 66 | `CarPlayMediaButton.NEXT`; held: `FAST_FORWARD` | `KEYCODE_MEDIA_NEXT`; held: `KEYCODE_MEDIA_FAST_FORWARD` |
 | Play | 69 | `CarPlayMediaButton.PLAY` | `KEYCODE_MEDIA_PLAY` |
@@ -80,9 +83,31 @@ HID key and the session declares the seek keys; Android Auto gets
 `KEYCODE_MEDIA_FAST_FORWARD`/`KEYCODE_MEDIA_REWIND` down/up. A short press still changes one track
 (Android Auto's down is deferred to the release so a long press never also skips).
 
-Keys CarLink does not consume are left to the stereo: volume (16/17), power (15), Source (19),
-Mute (20), Navi (24), Music (25), Video (26), Radio (28), EQ (31), Settings (33), Car (40), Apps
-(41), AC (42), right camera (43), brightness (48/49), the D-pad (60–64), and the app keys.
+Volume has no native hold repeat, so CarLink consumes 16/17 while a session runs: a short press
+is one step on release, a hold steps once at 500 ms and then every 200 ms. It reads and writes the
+stereo's real volume through the exported `IMediaService` (`getVolume`, `getVolumeMax`,
+`setVolume`, `canSetVolume`) and falls back to Android's `STREAM_MUSIC` only if that binder is
+unavailable or cannot set the volume.
+
+## Raw CANBox frames: voice and phone aliases
+
+The Raise Mazda script handles most key bytes itself, but drops the steering-wheel voice byte.
+CarLink therefore registers a second, read-only `ICANBoxService` callback while a session runs.
+For data type `0x12`:
+
+| First data byte | Meaning | Action |
+|---:|---|---|
+| `0x08` | steering-wheel voice, dropped by `raise_mazda` | Siri / Android Auto Assistant |
+| `0x30`, `0x17` | Phone (this unit sends `0x30`; scripts also map `0x17`) | answer |
+| `0x31`, `0x18` | Hang up (this unit sends `0x31`; scripts also map `0x18`) | hang up |
+
+Phone and voice use a 2 s two-way dedup: if the script already produced the same internal key,
+the raw frame does nothing; if the raw path acted first, the later internal duplicate is consumed.
+A release byte `0x00` is ignored. Other raw bytes are left to the script.
+
+Keys CarLink does not consume are left to the stereo: power (15), Source (19), Mute (20),
+Navi (24), Music (25), Video (26), Radio (28), EQ (31), Settings (33), Car (40), Apps (41), AC (42),
+right camera (43), brightness (48/49), the D-pad (60–64), and the app keys.
 
 ## Headlights / day-night
 
@@ -140,6 +165,7 @@ physical ADC/CAN learning; that is Settings › Car › Steering-wheel buttons o
 
 * `carlink-core/.../connection/ReglinkHeadUnit.kt` — binder client, key routing
 * `carlink-core/.../connection/ReglinkKeys.kt` — the code-to-action table (unit tested)
+* `carlink-core/.../connection/ReglinkCanKeys.kt` — raw `0x12` voice/phone aliases (unit tested)
 * `carlink-core/.../connection/ReglinkLights.kt` — `day_mode`/headlight reader (unit tested)
 * `carlink-core/.../connection/DeviceEnvironment.kt` — engages it with a session
 * `carlink-core/.../connection/aa/AaProtocol.kt`, `AaCommandReceiver.kt`, `AaMediaKey.kt` — the `:aa` key command
@@ -150,5 +176,5 @@ physical ADC/CAN learning; that is Settings › Car › Steering-wheel buttons o
 
 Static analysis only; the adapter has not been tested on this Reglink unit. A normal app's bind to
 the exported system service should work, but if the firmware's SELinux policy refuses it, the same
-component works when CarLink is installed as a system/privileged app. Only Next/Previous holds are
-taken for seeking; other long presses and volume/power/navigation keys stay with the stereo.
+component works when CarLink is installed as a system/privileged app. Next/Previous holds seek and
+volume holds repeat; other long presses and power/navigation keys stay with the stereo.
