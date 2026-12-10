@@ -54,14 +54,16 @@ interface CarLinkHost {
     fun onCallMicrophoneConflict(context: Context) {}
 
     /**
-     * A host key asked for CarLink's own controls (a Reglink head unit's Mode button): open or
-     * close the floating switcher's panel over the projection. Returns true when the host consumed
-     * it; false leaves the key to the head unit.
+     * A Reglink head unit's Mode key, short press: projection → CarLink Home → the stereo's FM
+     * radio → projection. Returns true when the host handled it.
      */
-    fun onWheelControlsKey(context: Context): Boolean = false
+    fun onModeKey(context: Context): Boolean = false
 
-    /** Whether [onWheelControlsKey] can do anything now (the host panel is installed and allowed). */
-    fun canHandleWheelControlsKey(context: Context): Boolean = false
+    /** The Mode key's double press: show/hide the floating CarLink button. */
+    fun onFloatingSwitcherToggle(context: Context): Boolean = false
+
+    /** Whether the host can handle the Mode key now. */
+    fun canHandleModeKey(context: Context): Boolean = false
 }
 
 /**
@@ -97,6 +99,9 @@ object CarLinkCore {
      * it in place of Android's own day/night.
      */
     val stereoNight: StateFlow<Boolean?> get() = HeadUnitSignals.night
+
+    /** This device runs the Reglink head unit key service as a system app. */
+    fun isReglink(context: Context): Boolean = ReglinkHeadUnit.present(context)
 
     /**
      * Installs the engines' hooks for this process. Main process: the connection log

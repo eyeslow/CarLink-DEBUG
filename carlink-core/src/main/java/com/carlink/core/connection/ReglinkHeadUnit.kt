@@ -4,11 +4,14 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
+import android.content.pm.ApplicationInfo
 import android.os.Binder
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.Parcel
+import android.os.Process
+import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
 import com.carlink.core.connection.aa.AaProtocol
@@ -37,10 +40,23 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
     private var keyClient: IBinder? = null
     private var callback: Binder? = null
 
+    /** The pending single Mode press, cancelled by a second press inside the double-press window. */
+    private var pendingModeTap: Runnable? = null
+    private var lastModeTapAt = 0L
+
+    /** The Next/Previous seek currently held on the engine, released on key-up or session end. */
+    @Volatile private var heldSeek: HeldSeek? = null
+
     /** No session: unregister and unbind. With a session: bind if not already bound. */
     fun engaged(engine: Engine?) {
         this.engine = engine
-        if (engine == null) disconnect() else connect()
+        if (engine == null) {
+            cancelModeTap()
+            releaseHeldSeek()
+            disconnect()
+        } else {
+            connect()
+        }
     }
 
     private fun connect() {
@@ -85,6 +101,7 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
 
     private fun lost(why: String) {
         if (connection == null) return
+        releaseHeldSeek()
         note(why)
         keyService = null
         keyClient = null
@@ -96,6 +113,7 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
     }
 
     private fun disconnect() {
+        releaseHeldSeek()
         val key = keyService
         val cb = callback
         if (key != null && cb != null) runCatching { key.unregister(cb) }
@@ -110,6 +128,7 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
 
     private val deathRecipient = IBinder.DeathRecipient {
         main.post {
+            releaseHeldSeek()
             note("service died")
             keyService = null
             keyClient = null
@@ -153,39 +172,123 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
 
     /**
      * Called on the Binder thread. Decide and answer at once; the engine work is posted to the main
-     * thread. Long presses are left to the head unit (fast seek, mute).
+     * thread. A Next/Previous hold becomes an engine seek; other long presses are left to the head
+     * unit.
      */
     private fun onKey(event: ReglinkEvent): Boolean {
         val action = ReglinkKeys.action(event.code) ?: return false
         val engine = engine ?: return false
-        // Mode is CarLink's own only where the host can open the panel; otherwise the stereo's
+        // Mode is CarLink's own only where the host can handle it; otherwise the stereo's own
         // modeSwitch must keep it.
         if (action == ReglinkKeyAction.MODE &&
-            !runCatching { CarLinkCore.config.host.canHandleWheelControlsKey(app) }.getOrDefault(false)) {
+            !runCatching { CarLinkCore.config.host.canHandleModeKey(app) }.getOrDefault(false)) {
             return false
         }
         val shortPress = event.holdTime == 0
         when (event.action) {
             ACTION_DOWN -> {
+                // Next/Previous wait for the release: a tap becomes one click, a hold becomes a seek.
+                if (action == ReglinkKeyAction.PREVIOUS || action == ReglinkKeyAction.NEXT) return true
                 // Android Auto keys are an explicit down/up pair; CarPlay takes one HID press.
                 if (engine == Engine.ANDROID_AUTO && action.forEngineKey()) main.post { sendAap(action, down = true) }
                 return true
             }
             ACTION_UP -> {
-                main.post { deliver(engine, action, shortPress) }
+                val seek = heldSeek
+                if (seek != null && seek.action == action) {
+                    heldSeek = null
+                    main.post { stopSeek(seek) }
+                    return true
+                }
+                if ((action == ReglinkKeyAction.PREVIOUS || action == ReglinkKeyAction.NEXT) &&
+                    engine == Engine.ANDROID_AUTO) {
+                    main.post {
+                        sendAap(action, down = true)
+                        sendAap(action, down = false)
+                    }
+                    return true
+                }
+                if (action == ReglinkKeyAction.MODE && shortPress) main.post { onModeTap() }
+                else main.post { deliver(engine, action, shortPress) }
                 return true
             }
-            ACTION_HOLD -> return false // the head unit's own long-press handling
+            ACTION_HOLD -> {
+                if (action == ReglinkKeyAction.PREVIOUS || action == ReglinkKeyAction.NEXT) {
+                    if (event.holdTime >= SEEK_HOLD_MILLIS && heldSeek == null) {
+                        val seek = HeldSeek(engine, action)
+                        heldSeek = seek
+                        main.post { startSeek(seek) }
+                    }
+                    return true // replace the stereo's own no-op MediaHub fast_forward command
+                }
+                // A hold is not the first half of a double press: let the stereo's own mute run and
+                // drop any pending single source cycle.
+                if (action == ReglinkKeyAction.MODE) main.post { cancelModeTap(); lastModeTapAt = 0L }
+                return false
+            }
             else -> return false
         }
     }
 
+    /** Presses Fast Forward/Rewind on the active engine for a Next/Previous long press. */
+    private fun startSeek(seek: HeldSeek) {
+        if (heldSeek !== seek) return // released before this posted press ran
+        when (seek.engine) {
+            Engine.CARPLAY -> {
+                val index = if (seek.action == ReglinkKeyAction.NEXT) CarPlayMediaButton.FAST_FORWARD else CarPlayMediaButton.REWIND
+                if (!CarPlayHostIntegration.holdMediaButton(index)) note("CarPlay seek not sent")
+            }
+            Engine.ANDROID_AUTO -> sendAapKey(seekKeyCode(seek.action), down = true)
+        }
+    }
+
+    /** Releases the key [startSeek] pressed. */
+    private fun stopSeek(seek: HeldSeek) {
+        when (seek.engine) {
+            Engine.CARPLAY -> if (!CarPlayHostIntegration.releaseMediaButton()) note("CarPlay seek release not sent")
+            Engine.ANDROID_AUTO -> sendAapKey(seekKeyCode(seek.action), down = false)
+        }
+    }
+
+    private fun releaseHeldSeek() {
+        val seek = heldSeek ?: return
+        heldSeek = null
+        stopSeek(seek)
+    }
+
+    private fun seekKeyCode(action: ReglinkKeyAction): Int =
+        if (action == ReglinkKeyAction.NEXT) KeyEvent.KEYCODE_MEDIA_FAST_FORWARD else KeyEvent.KEYCODE_MEDIA_REWIND
+
+    /**
+     * One short Mode press runs the source cycle; a second inside [DOUBLE_PRESS_MILLIS] cancels
+     * that and toggles the floating button instead. Runs on the main thread.
+     */
+    private fun onModeTap() {
+        val now = SystemClock.uptimeMillis()
+        if (now - lastModeTapAt <= DOUBLE_PRESS_MILLIS) {
+            cancelModeTap()
+            lastModeTapAt = 0L
+            runCatching { CarLinkCore.config.host.onFloatingSwitcherToggle(app) }
+            return
+        }
+        lastModeTapAt = now
+        val single = Runnable {
+            pendingModeTap = null
+            lastModeTapAt = 0L
+            runCatching { CarLinkCore.config.host.onModeKey(app) }
+        }
+        pendingModeTap = single
+        main.postDelayed(single, DOUBLE_PRESS_MILLIS)
+    }
+
+    private fun cancelModeTap() {
+        pendingModeTap?.let { main.removeCallbacks(it) }
+        pendingModeTap = null
+    }
+
     private fun deliver(engine: Engine, action: ReglinkKeyAction, shortPress: Boolean) {
         when (action) {
-            ReglinkKeyAction.MODE -> {
-                if (shortPress) runCatching { CarLinkCore.config.host.onWheelControlsKey(app) }
-                return
-            }
+            ReglinkKeyAction.MODE -> return
             ReglinkKeyAction.VOICE -> {
                 if (!shortPress) return
                 if (engine == Engine.CARPLAY) {
@@ -218,6 +321,10 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
 
     private fun sendAap(action: ReglinkKeyAction, down: Boolean) {
         val keyCode = ReglinkKeys.androidKeyCode(action) ?: return
+        sendAapKey(keyCode, down)
+    }
+
+    private fun sendAapKey(keyCode: Int, down: Boolean) {
         app.sendBroadcast(Intent(AaProtocol.ACTION_COMMAND).setPackage(app.packageName)
             .putExtra(AaProtocol.EXTRA_COMMAND, AaProtocol.COMMAND_KEY)
             .putExtra(AaProtocol.EXTRA_KEY_CODE, keyCode)
@@ -232,6 +339,7 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
     }
 
     private data class ReglinkEvent(val code: Int, val action: Int, val holdTime: Int)
+    private data class HeldSeek(val engine: Engine, val action: ReglinkKeyAction)
 
     companion object {
         private const val TAG = "CarLink-Reglink"
@@ -239,6 +347,8 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
         private const val ACTION = "com.reglink.action.DroidCarService"
         private const val CLIENT_ID = "carlink"
         private const val RECONNECT_MILLIS = 1_000L
+        private const val DOUBLE_PRESS_MILLIS = 400L
+        private const val SEEK_HOLD_MILLIS = 600L
 
         private const val ACTION_DOWN = 1
         private const val ACTION_UP = 3
@@ -257,10 +367,15 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
         private const val TRANSACTION_ENABLE_BACKGROUND = 4
         private const val TRANSACTION_KEY_CALLBACK = 1
 
-        /** The head unit runs `com.reglink.services`. */
+        /**
+         * A Reglink head unit: `com.reglink.services` is installed as a system app (or its system
+         * update) with the system UID. A user-installed package with that name is not enough.
+         */
         fun present(context: Context): Boolean = runCatching {
-            context.packageManager.getPackageInfo(PACKAGE, 0)
-        }.isSuccess
+            val info = context.packageManager.getApplicationInfo(PACKAGE, 0)
+            info.uid == Process.SYSTEM_UID &&
+                info.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
+        }.getOrDefault(false)
 
         fun createIfPresent(context: Context): ReglinkHeadUnit? =
             if (present(context)) ReglinkHeadUnit(context.applicationContext) else null
