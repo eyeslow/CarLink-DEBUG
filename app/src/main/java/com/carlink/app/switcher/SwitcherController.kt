@@ -53,6 +53,7 @@ import com.carlink.core.connection.Connection
 import com.carlink.core.connection.SessionRequest
 import com.carlink.core.connection.SessionState
 import com.carlink.core.connection.aa.AaLiveSize
+import com.carlink.core.connection.aa.AaMediaKey
 import com.carlink.core.connection.aa.AaSessionSettings
 import com.carlink.core.connection.toLinkState
 import com.carlink.core.core.Engine
@@ -65,6 +66,7 @@ import com.carlink.core.settings.WheelKeyBroadcasts
 import com.shilapi.xcertplay.AirPlayPersistence
 import com.shilapi.xcertplay.CarPlayHostActivity
 import com.shilapi.xcertplay.CarPlayHostIntegration
+import com.shilapi.xcertplay.airplay.CarPlayMediaButton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -95,6 +97,10 @@ object SwitcherController {
     private const val IDLE_FADE_MS = 4_000L
     private const val IDLE_ALPHA = 0.55f
     private const val RECENT_TASKS = 12
+    // The stereo's own FM radio. `com.reglink.action.radio` is the action Reglink's source keys use.
+    private const val REGLINK_RADIO_ACTION = "com.reglink.action.radio"
+    private const val REGLINK_RADIO_PACKAGE = "com.reglink.apps.radio"
+    private const val REGLINK_RADIO_ACTIVITY = "com.reglink.apps.radio.RadioActivity"
 
     private lateinit var app: Application
     private val main = Handler(Looper.getMainLooper())
@@ -181,8 +187,10 @@ object SwitcherController {
     fun canHandleModeKey(): Boolean = installed && CarLinkCore.isReglink(app)
 
     /**
-     * A Reglink Mode short press: projection → CarLink Home → the last other app → projection.
+     * A Reglink Mode short press: projection → CarLink Home → the stereo's own radio → projection.
      * The floating panel, if open, is dismissed first (one press gets the driver back to a screen).
+     * The projection's media is paused before the radio opens so two sources do not play at once;
+     * when this stereo has no radio app, the last other app is the fallback.
      */
     fun onModeKey(): Boolean {
         if (!installed || !CarLinkCore.isReglink(app)) return false
@@ -193,7 +201,10 @@ object SwitcherController {
         if (prompt != null) return true // a switch question is the one thing on screen
         return when {
             front.projections.isNotEmpty() -> showHome()
-            front.carLinkScreenInFront -> showLastOtherApp()
+            front.carLinkScreenInFront -> {
+                pauseProjectionMedia()
+                showReglinkRadio() || showLastOtherApp()
+            }
             else -> showProjection()
         }
     }
@@ -218,6 +229,32 @@ object SwitcherController {
             Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP))
         true
     }.getOrDefault(false)
+
+    /**
+     * Pause the projection before another source (the stereo's radio) starts playing, so the
+     * driver does not hear both at once. The session still knows its engine while CarLink's Home
+     * is in front and the projection itself is paused.
+     */
+    private fun pauseProjectionMedia() {
+        when (sessionEngine() ?: front.projections.firstOrNull()) {
+            Engine.CARPLAY -> CarPlayHostIntegration.sendMediaButton(CarPlayMediaButton.PAUSE)
+            Engine.ANDROID_AUTO -> {
+                AaMediaKey.send(app, KeyEvent.KEYCODE_MEDIA_PAUSE, down = true)
+                AaMediaKey.send(app, KeyEvent.KEYCODE_MEDIA_PAUSE, down = false)
+            }
+            null -> Unit
+        }
+    }
+
+    /**
+     * Open the stereo's own FM radio. `com.reglink.action.radio` is the action Reglink's own
+     * source keys use; the explicit activity is the fallback for firmware that only registers it.
+     */
+    private fun showReglinkRadio(): Boolean {
+        val byAction = Intent(REGLINK_RADIO_ACTION).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (runCatching { app.startActivity(byAction); true }.getOrDefault(false)) return true
+        return launchComponent(ComponentName(REGLINK_RADIO_PACKAGE, REGLINK_RADIO_ACTIVITY))
+    }
 
     /** Bring the running engine's projection task back to the front. */
     private fun showProjection(): Boolean {
