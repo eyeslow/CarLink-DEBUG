@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.ApplicationInfo
-import android.media.AudioManager
 import android.os.Binder
 import android.os.Build
 import android.os.Handler
@@ -41,7 +40,6 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
     private var keyService: IBinder? = null
     private var keyClient: IBinder? = null
     private var callback: Binder? = null
-    private var mediaService: IBinder? = null
     private var canBoxService: IBinder? = null
     private var canBoxCallback: Binder? = null
 
@@ -52,10 +50,18 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
     /** The Next/Previous seek currently held on the engine, released on key-up or session end. */
     @Volatile private var heldSeek: HeldSeek? = null
 
-    /** Volume repeat: one step on a tap, then one every [VOLUME_REPEAT_MILLIS] after a hold. */
-    @Volatile private var volumeDown = false
-    @Volatile private var volumeRepeating = false
-    private var volumeAction: ReglinkKeyAction? = null
+    /**
+     * The Siri button's CarPlay gestures: a tap opens Siri (after the double-press window), a hold
+     * opens the navigation screen, and a double press opens the now-playing screen.
+     */
+    private var pendingVoiceTap: Runnable? = null
+    private var voiceHold: Runnable? = null
+    private var voiceDown = false
+    /** Swallows the repeat frames of a press already answered by a hold or a double press. */
+    private var voiceIgnoreUntil = 0L
+
+    /** A held volume button: CarLink presses the stereo's own volume key again on a timer. */
+    private val volumeHold = ReglinkVolumeHold()
     private var volumeRepeat: Runnable? = null
 
     /** Raw-CAN voice/phone dedup, so the script and the raw fallback never act twice. */
@@ -71,8 +77,9 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
         this.engine = engine
         if (engine == null) {
             cancelModeTap()
+            cancelVoiceGestures()
             releaseHeldSeek()
-            stopVolumeRepeat()
+            stopVolumeHold()
             disconnect()
         } else {
             connect()
@@ -116,7 +123,6 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
         } else {
             note("no Key binder")
         }
-        mediaService = runCatching { service.getService(BINDER_MEDIA) }.getOrNull()
         val canBox = runCatching { service.getService(BINDER_CANBOX) }.getOrNull()
         // The raw voice/phone bytes below are the Raise Mazda protocol's. Other Reglink CANBox
         // protocols may use type 0x12 differently, so listen only on a Mazda decoder (or this
@@ -158,13 +164,13 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
     private fun lost(why: String) {
         if (connection == null) return
         releaseHeldSeek()
-        stopVolumeRepeat()
+        cancelVoiceGestures()
+        stopVolumeHold()
         unregisterCanBox()
         note(why)
         keyService = null
         keyClient = null
         callback = null
-        mediaService = null
         val conn = connection
         connection = null
         if (conn != null) runCatching { app.unbindService(conn) }
@@ -173,7 +179,8 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
 
     private fun disconnect() {
         releaseHeldSeek()
-        stopVolumeRepeat()
+        cancelVoiceGestures()
+        stopVolumeHold()
         unregisterCanBox()
         val key = keyService
         val cb = callback
@@ -182,7 +189,6 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
         keyService = null
         keyClient = null
         callback = null
-        mediaService = null
         val conn = connection
         connection = null
         if (conn != null) runCatching { app.unbindService(conn) }
@@ -191,13 +197,13 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
     private val deathRecipient = IBinder.DeathRecipient {
         main.post {
             releaseHeldSeek()
-            stopVolumeRepeat()
+            cancelVoiceGestures()
+            stopVolumeHold()
             unregisterCanBox()
             note("service died")
             keyService = null
             keyClient = null
             callback = null
-            mediaService = null
             if (engine != null) {
                 val conn = connection
                 connection = null
@@ -263,9 +269,6 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
     private fun onKey(event: ReglinkEvent): Boolean {
         val action = ReglinkKeys.action(event.code) ?: return false
         val engine = engine ?: return false
-        if (action == ReglinkKeyAction.VOLUME_UP || action == ReglinkKeyAction.VOLUME_DOWN) {
-            return onVolumeKey(event, action)
-        }
         // The stock script also turns the phone aliases into 22/23. If the raw CAN path handled
         // that press first, consume the duplicate; if the script got there first, the raw path
         // sees lastInternalPhoneAt and does nothing.
@@ -276,7 +279,9 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
             lastInternalPhoneAt = now
             lastInternalPhoneCode = code
         }
-        if (action == ReglinkKeyAction.VOICE) {
+        // Only the press is deduped: a release must still reach the gesture that the other path
+        // started, or a tap would never open Siri.
+        if (action == ReglinkKeyAction.VOICE && event.action == ACTION_DOWN) {
             if (now - lastRawVoiceAt <= CAN_DEDUP_MILLIS) return true
             lastInternalVoiceAt = now
         }
@@ -291,6 +296,11 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
             ACTION_DOWN -> {
                 // Next/Previous wait for the release: a tap becomes one click, a hold becomes a seek.
                 if (action == ReglinkKeyAction.PREVIOUS || action == ReglinkKeyAction.NEXT) return true
+                // The Siri button waits for its release, its hold and a possible second press.
+                if (action == ReglinkKeyAction.VOICE && engine == Engine.CARPLAY) {
+                    main.post { voicePress() }
+                    return true
+                }
                 // Android Auto keys are an explicit down/up pair; CarPlay takes one HID press.
                 if (engine == Engine.ANDROID_AUTO && action.forEngineKey()) main.post { sendAap(action, down = true) }
                 return true
@@ -308,6 +318,10 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
                         sendAap(action, down = true)
                         sendAap(action, down = false)
                     }
+                    return true
+                }
+                if (action == ReglinkKeyAction.VOICE && engine == Engine.CARPLAY) {
+                    main.post { voiceRelease() }
                     return true
                 }
                 if (action == ReglinkKeyAction.MODE && shortPress) main.post { onModeTap() }
@@ -332,24 +346,170 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
         }
     }
 
-    /** A raw Raise Mazda CAN frame; only the voice byte and the phone aliases are taken here. */
+    /** A raw Raise Mazda CAN frame: the voice byte, its release, the phone aliases and volume timing. */
     private fun onCanFrame(type: Int, payload: ByteArray) {
         if (type != ReglinkCanKeys.TYPE || payload.isEmpty()) return
         val byte = payload[0].toInt() and 0xFF
         if (ReglinkCanKeys.isVoice(byte)) {
-            handleRawVoice()
+            handleRawVoice(down = true)
             return
         }
+        if (byte == ReglinkCanKeys.RELEASE) {
+            handleRawVoice(down = false)
+            stopVolumeHold()
+            return
+        }
+        ReglinkCanKeys.volumeKey(byte)?.let(::startVolumeHold)
         ReglinkCanKeys.phoneAction(byte)?.let(::handleRawPhone)
     }
 
-    private fun handleRawVoice() {
+    /**
+     * The box sends one press frame and one repeat frame, and the stock script turns each into a
+     * single step, so a long hold barely moves the volume. The key stays with the stereo: CarLink
+     * presses the stereo's own volume key again on a timer, so the stereo steps its own volume and
+     * draws its own overlay.
+     */
+    private fun startVolumeHold(keyCode: Int) {
+        if (!volumeHold.press(keyCode, SystemClock.uptimeMillis())) return
+        note("volume hold ${if (keyCode == ReglinkKeys.VOLUME_UP) "up" else "down"}")
+        scheduleVolumeRepeat(VOLUME_REPEAT_START_MILLIS)
+    }
+
+    private fun scheduleVolumeRepeat(delayMillis: Long) {
+        volumeRepeat?.let { main.removeCallbacks(it) }
+        val step = Runnable {
+            volumeRepeat = null
+            val key = volumeHold.keyCode ?: return@Runnable
+            if (volumeHold.expired(SystemClock.uptimeMillis())) {
+                volumeHold.release()
+                note("volume hold stopped after ${ReglinkVolumeHold.MAX_HOLD_MILLIS / 1_000} s")
+                return@Runnable
+            }
+            if (!injectVolumeKey(key)) {
+                volumeHold.release()
+                note("volume hold stopped: KeyService refused the key")
+                return@Runnable
+            }
+            scheduleVolumeRepeat(VOLUME_REPEAT_MILLIS)
+        }
+        volumeRepeat = step
+        main.postDelayed(step, delayMillis)
+    }
+
+    private fun stopVolumeHold() {
+        volumeHold.release() ?: return
+        volumeRepeat?.let { main.removeCallbacks(it) }
+        volumeRepeat = null
+        note("volume hold ended")
+    }
+
+    /** One down/up press of the stereo's own volume key through its KeyService, as the script does. */
+    private fun injectVolumeKey(code: Int): Boolean {
+        val key = keyService ?: return false
+        return key.sendKey(code, ACTION_DOWN) && key.sendKey(code, ACTION_UP)
+    }
+
+    /**
+     * The stock script drops the voice byte, so this raw frame is the only press CarPlay sees.
+     * A release byte ends it; Android Auto keeps one Assistant per press and takes no gestures.
+     */
+    private fun handleRawVoice(down: Boolean) {
         val engine = engine ?: return
+        if (engine == Engine.ANDROID_AUTO) {
+            if (!down) return
+            val now = SystemClock.uptimeMillis()
+            if (now - lastInternalVoiceAt <= CAN_DEDUP_MILLIS) return
+            if (now - lastRawVoiceAt <= CAN_DEDUP_MILLIS) return
+            lastRawVoiceAt = now
+            deliver(engine, ReglinkKeyAction.VOICE, shortPress = true)
+            return
+        }
+        if (down) {
+            val now = SystemClock.uptimeMillis()
+            if (now - lastInternalVoiceAt <= CAN_DEDUP_MILLIS) return
+            if (now - lastRawVoiceAt <= CAN_DEDUP_MILLIS) return
+            lastRawVoiceAt = now
+            voicePress()
+        } else {
+            voiceRelease()
+        }
+    }
+
+    /**
+     * CarPlay's Siri button has three gestures: a tap opens the CarPlay home screen, a hold opens
+     * Siri, and a double press opens the now-playing screen (the car's Home and Media buttons).
+     */
+    private fun voicePress() {
+        if (engine != Engine.CARPLAY) return
         val now = SystemClock.uptimeMillis()
-        if (now - lastInternalVoiceAt <= CAN_DEDUP_MILLIS) return
-        if (now - lastRawVoiceAt <= CAN_DEDUP_MILLIS) return
-        lastRawVoiceAt = now
-        deliver(engine, ReglinkKeyAction.VOICE, shortPress = true)
+        if (now < voiceIgnoreUntil) return
+        val pending = pendingVoiceTap
+        if (pending != null) {
+            main.removeCallbacks(pending)
+            pendingVoiceTap = null
+            cancelVoiceHold()
+            // Swallow any repeat frames until the release; the release re-arms the button.
+            voiceIgnoreUntil = Long.MAX_VALUE
+            openCarPlayScreen(CARPLAY_MEDIA_URL, "Media")
+            return
+        }
+        if (voiceDown) return // a repeat of the frame for the press already being timed
+        voiceDown = true
+        cancelVoiceHold()
+        val hold = Runnable {
+            voiceHold = null
+            if (!voiceDown) return@Runnable
+            voiceDown = false
+            // Swallow any repeat frames until the release; the release re-arms the button.
+            voiceIgnoreUntil = Long.MAX_VALUE
+            if (!CarPlayHostIntegration.requestSiri()) note("Siri not sent")
+        }
+        voiceHold = hold
+        main.postDelayed(hold, VOICE_HOLD_MILLIS)
+    }
+
+    private fun voiceRelease() {
+        // A release re-arms the raw path: the next press is a new press, not a duplicate of the
+        // one that just ended. Without this the 2 s cross-path dedup swallows a double press.
+        lastRawVoiceAt = 0L
+        cancelVoiceHold()
+        if (!voiceDown) {
+            // The release of a press already answered by a hold or a double press: its repeat
+            // frames are over, so the next real press may act at once.
+            voiceIgnoreUntil = 0L
+            return
+        }
+        voiceDown = false
+        // Wait out the double-press window before pressing CarPlay's Home button; a second press
+        // replaces it with the now-playing screen.
+        val tap = Runnable {
+            pendingVoiceTap = null
+            if (!CarPlayHostIntegration.requestCarPlayHome()) note("Home not sent")
+        }
+        pendingVoiceTap = tap
+        main.postDelayed(tap, DOUBLE_PRESS_MILLIS)
+    }
+
+    private fun cancelVoiceHold() {
+        voiceHold?.let { main.removeCallbacks(it) }
+        voiceHold = null
+    }
+
+    private fun cancelVoiceGestures() {
+        pendingVoiceTap?.let { main.removeCallbacks(it) }
+        pendingVoiceTap = null
+        cancelVoiceHold()
+        voiceDown = false
+        voiceIgnoreUntil = 0L
+    }
+
+    private fun openCarPlayScreen(url: String, label: String) {
+        if (engine != Engine.CARPLAY) return
+        if (!CarPlayHostIntegration.requestCarPlayScreen(url)) {
+            note("$label not sent to CarPlay")
+        } else {
+            note("$label shortcut sent to CarPlay")
+        }
     }
 
     private fun handleRawPhone(action: ReglinkKeyAction) {
@@ -362,11 +522,7 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
         lastRawPhoneCode = code
         when (engine) {
             Engine.CARPLAY -> {
-                val sent = if (action == ReglinkKeyAction.ANSWER) {
-                    CarPlayHostIntegration.answerCall()
-                } else {
-                    CarPlayHostIntegration.endCall()
-                }
+                val sent = if (action == ReglinkKeyAction.ANSWER) deliverAnswer() else CarPlayHostIntegration.endCall()
                 if (!sent) note("$action not sent to CarPlay")
             }
             Engine.ANDROID_AUTO -> {
@@ -376,73 +532,19 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
         }
     }
 
-    /** Volume is a local repeat: the stereo's own volume keys only step once. */
-    private fun onVolumeKey(event: ReglinkEvent, action: ReglinkKeyAction): Boolean {
-        when (event.action) {
-            ACTION_DOWN -> {
-                volumeDown = true
-                return true
-            }
-            ACTION_HOLD -> {
-                if (event.holdTime >= VOLUME_HOLD_MILLIS && volumeDown) main.post { startVolumeRepeat(action) }
-                return true
-            }
-            ACTION_UP -> {
-                volumeDown = false
-                main.post {
-                    val repeated = stopVolumeRepeat()
-                    if (!repeated) stepVolume(action)
-                }
-                return true
-            }
-            else -> return false
+    /**
+     * The wheel's accept key: answer the ringing call (hook switch), or, when the iPhone has no
+     * call at all, open its recent calls in CarPlay. True when CarPlay took the action.
+     */
+    private fun deliverAnswer(): Boolean =
+        if (CarPlayHostIntegration.callActive()) {
+            CarPlayHostIntegration.answerCall()
+        } else if (CarPlayHostIntegration.requestCarPlayScreen(CARPLAY_PHONE_URL)) {
+            note("no call: Phone recents sent to CarPlay")
+            true
+        } else {
+            false
         }
-    }
-
-    private fun startVolumeRepeat(action: ReglinkKeyAction) {
-        if (!volumeDown || volumeRepeating) return
-        volumeRepeating = true
-        volumeAction = action
-        stepVolume(action)
-        val loop = object : Runnable {
-            override fun run() {
-                if (!volumeRepeating || volumeAction != action) return
-                stepVolume(action)
-                main.postDelayed(this, VOLUME_REPEAT_MILLIS)
-            }
-        }
-        volumeRepeat = loop
-        main.postDelayed(loop, VOLUME_REPEAT_MILLIS)
-    }
-
-    private fun stopVolumeRepeat(): Boolean {
-        val wasRepeating = volumeRepeating
-        volumeDown = false
-        volumeRepeating = false
-        volumeRepeat?.let { main.removeCallbacks(it) }
-        volumeRepeat = null
-        volumeAction = null
-        return wasRepeating
-    }
-
-    /** One step of the head unit's real volume (IMediaService), with an AudioManager fallback. */
-    private fun stepVolume(action: ReglinkKeyAction) {
-        val media = mediaService
-        if (media != null && media.canSetVolume() != false) {
-            val current = media.getMediaVolume()
-            val max = media.getMediaVolumeMax()
-            if (current != null && current >= 0 && max != null && max > 0) {
-                val next = (current + if (action == ReglinkKeyAction.VOLUME_UP) 1 else -1).coerceIn(0, max)
-                if (media.setMediaVolume(next)) return
-            }
-        }
-        val audio = app.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
-        audio.adjustStreamVolume(
-            AudioManager.STREAM_MUSIC,
-            if (action == ReglinkKeyAction.VOLUME_UP) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER,
-            0,
-        )
-    }
 
     /** Presses Fast Forward/Rewind on the active engine for a Next/Previous long press. */
     private fun startSeek(seek: HeldSeek) {
@@ -504,10 +606,7 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
         when (action) {
             ReglinkKeyAction.MODE -> return
             ReglinkKeyAction.VOICE -> {
-                if (!shortPress) return
-                if (engine == Engine.CARPLAY) {
-                    if (!CarPlayHostIntegration.requestSiri()) note("Siri not sent")
-                } else {
+                if (engine == Engine.ANDROID_AUTO && shortPress) {
                     app.sendBroadcast(Intent(AaProtocol.ACTION_COMMAND).setPackage(app.packageName)
                         .putExtra(AaProtocol.EXTRA_COMMAND, AaProtocol.COMMAND_VOICE))
                 }
@@ -523,9 +622,8 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
                 ReglinkKeyAction.PLAY_PAUSE -> CarPlayHostIntegration.sendMediaButton(CarPlayMediaButton.PLAY_PAUSE)
                 ReglinkKeyAction.PLAY -> CarPlayHostIntegration.sendMediaButton(CarPlayMediaButton.PLAY)
                 ReglinkKeyAction.PAUSE -> CarPlayHostIntegration.sendMediaButton(CarPlayMediaButton.PAUSE)
-                ReglinkKeyAction.ANSWER -> CarPlayHostIntegration.answerCall()
+                ReglinkKeyAction.ANSWER -> deliverAnswer()
                 ReglinkKeyAction.HANG_UP -> CarPlayHostIntegration.endCall()
-                ReglinkKeyAction.VOLUME_UP, ReglinkKeyAction.VOLUME_DOWN,
                 ReglinkKeyAction.VOICE, ReglinkKeyAction.MODE -> false
             }
             if (!sent) note("$action not sent to CarPlay")
@@ -564,22 +662,29 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
         private const val RECONNECT_MILLIS = 1_000L
         private const val DOUBLE_PRESS_MILLIS = 400L
         private const val SEEK_HOLD_MILLIS = 600L
-        private const val VOLUME_HOLD_MILLIS = 500L
-        private const val VOLUME_REPEAT_MILLIS = 200L
+        private const val VOICE_HOLD_MILLIS = 600L
         private const val CAN_DEDUP_MILLIS = 2_000L
+
+        /** A held volume button: first extra press after 500 ms, then one every 180 ms. */
+        private const val VOLUME_REPEAT_START_MILLIS = 500L
+        private const val VOLUME_REPEAT_MILLIS = 180L
+
+        /** The screen CarPlay's own Media shortcut button opens. */
+        private const val CARPLAY_MEDIA_URL = "nowplaying://"
+
+        /** The iPhone's Phone app, on its recent-calls list (what other CarPlay cars' TEL key opens). */
+        private const val CARPLAY_PHONE_URL = "mobilephone-recents://"
 
         private const val ACTION_DOWN = 1
         private const val ACTION_UP = 3
         private const val ACTION_HOLD = 5
 
         private const val BINDER_KEY = "Key"
-        private const val BINDER_MEDIA = "Media"
         private const val BINDER_CANBOX = "CANBox"
         private const val DROID_DESCRIPTOR = "com.reglink.services.IDroidService"
         private const val KEY_DESCRIPTOR = "com.reglink.services.IKeyService"
         private const val CLIENT_DESCRIPTOR = "com.reglink.services.IKeyClient"
         private const val CALLBACK_DESCRIPTOR = "com.reglink.services.IKeyCallback"
-        private const val MEDIA_DESCRIPTOR = "com.reglink.services.IMediaService"
         private const val CANBOX_DESCRIPTOR = "com.reglink.services.canbox.ICANBoxService"
         private const val CANBOX_CALLBACK_DESCRIPTOR = "com.reglink.services.canbox.ICANBoxCallback"
 
@@ -589,10 +694,7 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
         private const val TRANSACTION_SET_ID = 1
         private const val TRANSACTION_ENABLE_BACKGROUND = 4
         private const val TRANSACTION_KEY_CALLBACK = 1
-        private const val TRANSACTION_MEDIA_SET_VOLUME = 7
-        private const val TRANSACTION_MEDIA_GET_VOLUME = 8
-        private const val TRANSACTION_MEDIA_GET_VOLUME_MAX = 9
-        private const val TRANSACTION_MEDIA_CAN_SET_VOLUME = 10
+        private const val TRANSACTION_KEY_SEND = 1
         private const val TRANSACTION_CANBOX_REGISTER = 1
         private const val TRANSACTION_CANBOX_UNREGISTER = 2
         private const val TRANSACTION_CANBOX_DECODER = 10
@@ -618,39 +720,6 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
             } finally {
                 reply.recycle()
             }
-        }
-
-        private fun IBinder.canSetVolume(): Boolean? =
-            transactCall(MEDIA_DESCRIPTOR, TRANSACTION_MEDIA_CAN_SET_VOLUME) {}?.let { reply ->
-                try {
-                    reply.readInt() != 0
-                } finally {
-                    reply.recycle()
-                }
-            }
-
-        private fun IBinder.getMediaVolume(): Int? =
-            transactCall(MEDIA_DESCRIPTOR, TRANSACTION_MEDIA_GET_VOLUME) {}?.let { reply ->
-                try {
-                    reply.readInt()
-                } finally {
-                    reply.recycle()
-                }
-            }
-
-        private fun IBinder.getMediaVolumeMax(): Int? =
-            transactCall(MEDIA_DESCRIPTOR, TRANSACTION_MEDIA_GET_VOLUME_MAX) {}?.let { reply ->
-                try {
-                    reply.readInt()
-                } finally {
-                    reply.recycle()
-                }
-            }
-
-        private fun IBinder.setMediaVolume(volume: Int): Boolean {
-            val reply = transactCall(MEDIA_DESCRIPTOR, TRANSACTION_MEDIA_SET_VOLUME) { writeInt(volume) } ?: return false
-            reply.recycle()
-            return true
         }
 
         private fun IBinder.canBoxDecoder(): String? =
@@ -683,6 +752,26 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
             transactCall(CLIENT_DESCRIPTOR, TRANSACTION_ENABLE_BACKGROUND) {
                 writeInt(if (enabled) 1 else 0)
             }?.recycle()
+        }
+
+        /**
+         * Injects a firmware key the way the model scripts do: the same parcel the Reglink CANBox
+         * tester proved on the car (`KeyEvent` presence marker, code, action, `from = 1`).
+         */
+        private fun IBinder.sendKey(code: Int, action: Int): Boolean {
+            val reply = transactCall(KEY_DESCRIPTOR, TRANSACTION_KEY_SEND) {
+                writeInt(1) // KeyEvent typed-object presence marker
+                writeInt(code)
+                writeByte(action.toByte())
+                writeLong(System.currentTimeMillis())
+                writeInt(0) // handleCount
+                writeByte(1) // from: the model scripts' value
+                writeInt(0) // holdTime
+                writeInt(0) // modelKey
+                writeString(null) // stringKey
+            } ?: return false
+            reply.recycle()
+            return true
         }
 
         /**

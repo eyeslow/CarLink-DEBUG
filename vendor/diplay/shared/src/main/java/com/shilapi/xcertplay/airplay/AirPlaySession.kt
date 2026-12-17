@@ -441,6 +441,14 @@ class AirPlaySession(
         sendCommand(linkedMapOf("type" to "requestSiri", "params" to linkedMapOf("siriAction" to 3)))
     }
 
+    /**
+     * Asks the iPhone to open a CarPlay screen by URL, as the car's Media shortcut button does:
+     * `nowplaying://` for the now-playing screen.
+     */
+    fun requestCarPlayScreen(url: String): Boolean = sendCommand(
+        linkedMapOf("type" to "requestUI", "params" to linkedMapOf("url" to url)),
+    )
+
     fun sendIapMessage(data: ByteArray, timeoutMillis: Long = 0L): Boolean {
         require(timeoutMillis >= 0) { "timeoutMillis must not be negative" }
         val command = linkedMapOf<String, Any?>(

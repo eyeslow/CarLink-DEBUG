@@ -263,6 +263,20 @@ object CarPlayHostIntegration {
     /** CarLink: opens Siri on the running session's iPhone (the stereo's voice key); false without one. */
     fun requestSiri(): Boolean = CarPlayBackgroundSession.snapshot()?.controller?.requestSiri() == true
 
+    /**
+     * CarLink: opens a CarPlay screen by URL, as the car's Media shortcut button does
+     * (`nowplaying://`); false without a session.
+     */
+    fun requestCarPlayScreen(url: String): Boolean = CarPlayBackgroundSession.snapshot()?.controller
+        ?.requestCarPlayScreen(url) == true
+
+    /**
+     * CarLink: presses CarPlay's Home button (the knob HID device's AC Home usage), so the phone
+     * shows its home screen; false without a session.
+     */
+    fun requestCarPlayHome(): Boolean = CarPlayBackgroundSession.snapshot()?.controller
+        ?.sendKnob(AirPlayKnobState(home = true), momentary = true) == true
+
     /** CarLink: an explicit play press (not the toggle) on the running session; false without one. */
     fun pressPlay(): Boolean = CarPlayBackgroundSession.snapshot()?.controller
         ?.sendMediaButton(com.shilapi.xcertplay.airplay.CarPlayMediaButton.PLAY) == true
@@ -281,6 +295,13 @@ object CarPlayHostIntegration {
     /** Ends the current call or declines the ringing one (telephony drop); false without a session. */
     fun endCall(): Boolean = CarPlayBackgroundSession.snapshot()?.controller
         ?.endCall() == true
+
+    /**
+     * CarLink: whether the iPhone has a ringing, dialing or connected call. DiPlay follows iAP2
+     * CallStateUpdate even when its own BYD call card is off, so this works on a plain head unit;
+     * false without a call or a session.
+     */
+    fun callActive(): Boolean = BydCarPlayCall.current() != null
 
     /**
      * CarLink: the running session's now-playing title/artist/playing state (iAP2 NowPlayingUpdate);

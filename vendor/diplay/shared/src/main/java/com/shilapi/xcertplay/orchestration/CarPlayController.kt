@@ -817,6 +817,18 @@ class CarPlayController(
         }
     }
 
+    /** Opens a CarPlay screen by URL, as the car's Media shortcut button does. */
+    fun requestCarPlayScreen(url: String): Boolean {
+        if (closed) return false
+        val session = activeSession ?: return false
+        return try {
+            touchExecutor.execute { session.requestCarPlayScreen(url) }
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     /** Answers the ringing call on the iPhone (telephony Hook Switch), as the wheel's call button does. */
     fun answerCall(): Boolean = sendTelephony(TELEPHONY_HOOK_SWITCH)
 

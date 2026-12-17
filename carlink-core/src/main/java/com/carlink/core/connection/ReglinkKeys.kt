@@ -8,13 +8,11 @@ import android.view.KeyEvent
  * proprietary codes to registered key clients. [ReglinkHeadUnit] turns the projection-relevant
  * ones into the standard keys CarPlay and Android Auto already handle.
  *
- * Codes from `com.reglink.common.KeyCodes`; power, source and the stereo's own app keys are
- * deliberately absent so the head unit keeps them. Volume is handled locally because the stereo
- * has no long-press repeat.
+ * Codes from `com.reglink.common.KeyCodes`; sound/volume, power, source and the stereo's own app
+ * keys are deliberately absent from [action] so the head unit keeps them. [VOLUME_UP] and
+ * [VOLUME_DOWN] are only named for [ReglinkHeadUnit]'s repeat, which presses the stereo's own keys.
  */
 internal enum class ReglinkKeyAction {
-    VOLUME_UP,
-    VOLUME_DOWN,
     PREVIOUS,
     NEXT,
     PLAY_PAUSE,
@@ -27,8 +25,6 @@ internal enum class ReglinkKeyAction {
 }
 
 internal object ReglinkKeys {
-    const val VOLUME_UP = 16
-    const val VOLUME_DOWN = 17
     const val PREVIOUS = 65
     const val NEXT = 66
     const val PLAY = 69
@@ -39,10 +35,12 @@ internal object ReglinkKeys {
     const val HANG_UP = 23
     const val MODE = 18
 
+    /** The stereo's own volume keys, pressed again by CarLink while a held button repeats. */
+    const val VOLUME_UP = 16
+    const val VOLUME_DOWN = 17
+
     /** The action for a Reglink code, or null for a key the head unit keeps (volume, power, …). */
     fun action(code: Int): ReglinkKeyAction? = when (code) {
-        VOLUME_UP -> ReglinkKeyAction.VOLUME_UP
-        VOLUME_DOWN -> ReglinkKeyAction.VOLUME_DOWN
         PREVIOUS -> ReglinkKeyAction.PREVIOUS
         NEXT -> ReglinkKeyAction.NEXT
         PLAY -> ReglinkKeyAction.PLAY
@@ -57,7 +55,6 @@ internal object ReglinkKeys {
 
     /** The standard Android key for [action], or null for CarLink's own Mode button and voice. */
     fun androidKeyCode(action: ReglinkKeyAction): Int? = when (action) {
-        ReglinkKeyAction.VOLUME_UP, ReglinkKeyAction.VOLUME_DOWN -> null // adjusted locally
         ReglinkKeyAction.PREVIOUS -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
         ReglinkKeyAction.NEXT -> KeyEvent.KEYCODE_MEDIA_NEXT
         ReglinkKeyAction.PLAY -> KeyEvent.KEYCODE_MEDIA_PLAY
