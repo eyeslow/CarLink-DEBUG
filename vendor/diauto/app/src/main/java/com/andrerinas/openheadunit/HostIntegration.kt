@@ -317,6 +317,11 @@ object HostIntegration {
     @JvmStatic
     var onPhonePlaying: ((Boolean) -> Unit)? = null
 
+    /** CarLink: the phone's now-playing metadata (song, artist, playing) for the Reglink display. */
+    @Volatile
+    @JvmStatic
+    var onPhoneMedia: ((title: String?, artist: String?, playing: Boolean) -> Unit)? = null
+
     /**
      * CarLink: the car as an electric vehicle for the phone's EV routing (issue #115). Asked once per
      * session at service discovery; null (standalone) or a null [VehicleEnergy.discovery] announces

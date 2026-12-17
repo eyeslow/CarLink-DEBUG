@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.carlink.core.core.PhoneKind
+import com.carlink.core.connection.CarLinkCore
 import com.carlink.core.connection.Connection
 import com.carlink.core.entry.UsbWatcher
 import com.carlink.app.ui.theme.CarLinkTheme
@@ -69,6 +70,16 @@ class HomeActivity : ComponentActivity() {
             }
         }
         UpdateDialog(state, updater.current.toString(), actions)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        CarLinkCore.setHostScreenVisible(this, true)
+    }
+
+    override fun onStop() {
+        CarLinkCore.setHostScreenVisible(this, false)
+        super.onStop()
     }
 
     override fun onPause() {

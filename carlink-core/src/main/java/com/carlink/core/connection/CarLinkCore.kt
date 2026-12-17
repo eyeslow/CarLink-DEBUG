@@ -104,6 +104,21 @@ object CarLinkCore {
     fun isReglink(context: Context): Boolean = ReglinkHeadUnit.present(context)
 
     /**
+     * CarLink's own UI (Home, Settings, …) came in front or left: the Reglink red display shows
+     * "CarLink Home" while it is visible and no session runs. A no-op on other head units.
+     */
+    fun setHostScreenVisible(context: Context, visible: Boolean) {
+        if (isAndroidAutoProcess(context)) return
+        ReglinkDisplay.setHostVisible(context.applicationContext, visible)
+    }
+
+    /** A CarPlay or Android Auto projection screen came in front (true) or left (false); Reglink display only. */
+    fun setProjectionInFront(visible: Boolean) {
+        if (installed == null) return
+        ReglinkDisplay.setProjectionVisible(visible)
+    }
+
+    /**
      * Installs the engines' hooks for this process. Main process: the connection log
      * (`files/logs/carlink.log`), the CarPlay hooks and waiting view, USB watching, and (after
      * [STARTUP_DEFER_MILLIS]) a warm ":aa" process and the decoder probe. ":aa": the Android Auto
@@ -123,6 +138,8 @@ object CarLinkCore {
             AaEngineHooks.install(app)
         } else {
             EventLog.attachFile(java.io.File(app.filesDir, "logs"))
+            // Reglink Raise Mazda red display (Home/connecting/connected/media/call screens); no-op elsewhere.
+            ReglinkDisplay.install(app)
             // Did the stereo's system die under the last Wi-Fi Direct session (WifiDirectCrashGuard)?
             WifiDirectCrashGuard.checkAfterStart(app)
             // Before Home's automatic start reads a phone's type: old guessed types go (KnownPhones).

@@ -128,6 +128,8 @@ object ProjectionVisibility {
 
     private fun setProjection(engine: Engine, visible: Boolean) {
         _front.value = _front.value.let { it.copy(projections = if (visible) it.projections + engine else it.projections - engine) }
+        // The Reglink red display shows session content only while a projection is actually on screen.
+        com.carlink.core.connection.CarLinkCore.setProjectionInFront(_front.value.projections.isNotEmpty())
     }
 
     private abstract class LifecycleAdapter : Application.ActivityLifecycleCallbacks {

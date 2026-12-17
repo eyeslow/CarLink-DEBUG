@@ -85,6 +85,8 @@ internal object AaProtocol {
     const val KIND_AOA_RESWITCH = "CARLINK_AOA_RESWITCH"
     /** The answer to [COMMAND_SET_SIZE]: `live=true` when it applied without a reconnect. */
     const val KIND_SIZE = "CARLINK_SIZE"
+    /** The phone's now-playing metadata for the Reglink display (`title`, `artist`, `playing`, URL-encoded). */
+    const val KIND_MEDIA = "CARLINK_MEDIA"
     /** What the receiver did with a wireless start ([WirelessStartDecision] name in the detail). */
     const val KIND_START_DECISION = "CARLINK_START_DECISION"
 

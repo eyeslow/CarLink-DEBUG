@@ -73,6 +73,8 @@ object AaEngineHooks {
         HostIntegration.trackStream = CallModeGuard::trackStream
         val resume = ResumeMusic(app.getSharedPreferences("carlink_resume_music_aa", Context.MODE_PRIVATE), "aa_playing")
         HostIntegration.onPhonePlaying = resume::onPhonePlaying
+        // Now-playing metadata for the Reglink red display (sent only when title/artist/playing change).
+        HostIntegration.onPhoneMedia = { title, artist, playing -> sendMedia(app, title, artist, playing) }
         HostIntegration.onEngineEvent = { _, kind, detail ->
             if (kind == HostIntegration.EngineEvent.FIRST_VIDEO_FRAME) {
                 resume.scheduleAfterFirstPicture(prefs.getBoolean(AaSessionSettings.RESUME_MUSIC_KEY, false), { pressPlay(app) }, TAG)
@@ -84,13 +86,50 @@ object AaEngineHooks {
         }
         scope.launch {
             App.provide(app).commManager.connectionState.collectLatest {
-                if (it is ConnectionState.Disconnected) resume.onSessionEnded()
+                if (it is ConnectionState.Disconnected) {
+                    resetMedia()
+                    resume.onSessionEnded()
+                }
                 // Directions on the call stream after a hands-free call left the mode in a call (CallModeGuard).
-                if (it is ConnectionState.TransportStarted) CallModeGuard.start(app)
+                if (it is ConnectionState.TransportStarted) {
+                    resetMedia()
+                    CallModeGuard.start(app)
+                }
                 if (it is ConnectionState.Disconnected) CallModeGuard.stop()
                 report(app, it)
             }
         }
+    }
+
+    private var mediaSent = false
+    private var lastMediaTitle: String? = null
+    private var lastMediaArtist: String? = null
+    private var lastMediaPlaying = false
+
+    @Synchronized
+    private fun sendMedia(app: Context, title: String?, artist: String?, playing: Boolean) {
+        val t = title?.takeIf { it.isNotBlank() }
+        val a = artist?.takeIf { it.isNotBlank() }
+        if (mediaSent && t == lastMediaTitle && a == lastMediaArtist && playing == lastMediaPlaying) return
+        mediaSent = true
+        lastMediaTitle = t
+        lastMediaArtist = a
+        lastMediaPlaying = playing
+        val detail = "title=${encode(t)};artist=${encode(a)};playing=${if (playing) 1 else 0}"
+        app.sendBroadcast(Intent(AaProtocol.ACTION_EVENT).setPackage(app.packageName)
+            .putExtra(AaProtocol.EXTRA_KIND, AaProtocol.KIND_MEDIA)
+            .putExtra(AaProtocol.EXTRA_DETAIL, detail))
+    }
+
+    private fun encode(value: String?): String =
+        if (value == null) "" else runCatching { java.net.URLEncoder.encode(value, "UTF-8") }.getOrDefault("")
+
+    @Synchronized
+    private fun resetMedia() {
+        mediaSent = false
+        lastMediaTitle = null
+        lastMediaArtist = null
+        lastMediaPlaying = false
     }
 
     @Volatile private var sessionPercent = 100

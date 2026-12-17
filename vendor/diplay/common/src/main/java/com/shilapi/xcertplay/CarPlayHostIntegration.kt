@@ -4,6 +4,10 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.view.View
+import com.shilapi.xcertplay.airplay.AirPlayKnobState
+import com.shilapi.xcertplay.hud.BydCarPlayCall
+import com.shilapi.xcertplay.hud.CarPlayCallCard
+import com.shilapi.xcertplay.media.CarPlayNowPlaying
 import com.shilapi.xcertplay.network.WirelessStartupFailure
 import com.shilapi.xcertplay.orchestration.CarPlayStatus
 
@@ -277,6 +281,18 @@ object CarPlayHostIntegration {
     /** Ends the current call or declines the ringing one (telephony drop); false without a session. */
     fun endCall(): Boolean = CarPlayBackgroundSession.snapshot()?.controller
         ?.endCall() == true
+
+    /**
+     * CarLink: the running session's now-playing title/artist/playing state (iAP2 NowPlayingUpdate);
+     * null without a session. Used by the Reglink red-display marquee.
+     */
+    fun nowPlaying(): CarPlayNowPlaying? = CarPlayBackgroundSession.snapshot()?.controller?.nowPlayingSnapshot()
+
+    /**
+     * CarLink: the current CarPlay call card (ringing/dialing/active, caller, connected since);
+     * null without a call. Followed even when DiPlay's own call card is off.
+     */
+    fun callCard(): CarPlayCallCard? = BydCarPlayCall.current()
 
     /** CarLink: holds a CarPlay seek key (`FAST_FORWARD`/`REWIND`) for a wheel long press. */
     fun holdMediaButton(action: Int): Boolean = CarPlayBackgroundSession.snapshot()?.controller

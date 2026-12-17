@@ -370,6 +370,12 @@ class AapService : Service(), UsbReceiver.Listener {
     private fun onAaMediaMetadataFromPhone(meta: MediaPlayback.MediaMetaData) {
         if (isDestroying) return
         lastAaMediaMetadata = meta
+        // CarLink: now-playing for the Reglink display, independent of the MediaSession sync setting.
+        HostIntegration.onPhoneMedia?.invoke(
+            meta.song.takeIf { meta.hasSong() && it.isNotBlank() },
+            meta.artist.takeIf { meta.hasArtist() && it.isNotBlank() },
+            lastAaPlaybackIsPlaying ?: mediaSessionIsPlaying,
+        )
         if (!App.provide(this).settings.syncMediaSessionWithAaMetadata) return
         // Avoid showing a previous track's art with new title/artist until decode finishes.
         cachedAaAlbumArtBitmap = null
@@ -385,6 +391,14 @@ class AapService : Service(), UsbReceiver.Listener {
         lastAaPlaybackIsPlaying = isPlayingFromStatus
         mediaSessionIsPlaying = isPlayingFromStatus
         if (status.hasState()) HostIntegration.onPhonePlaying?.invoke(isPlayingFromStatus) // CarLink
+        // CarLink: the play state changed; send the retained metadata so the Reglink display updates.
+        lastAaMediaMetadata?.let { meta ->
+            HostIntegration.onPhoneMedia?.invoke(
+                meta.song.takeIf { meta.hasSong() && it.isNotBlank() },
+                meta.artist.takeIf { meta.hasArtist() && it.isNotBlank() },
+                isPlayingFromStatus,
+            )
+        }
 
         if (!App.provide(this).settings.syncMediaSessionWithAaMetadata) return
         updateMediaSessionState(isPlayingFromStatus)

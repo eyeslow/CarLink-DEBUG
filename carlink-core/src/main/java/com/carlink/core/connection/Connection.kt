@@ -242,7 +242,7 @@ object Connection {
         )
         val environment = DeviceEnvironment(app) { request, path -> enginePreflight(app, unified.load(), request, path) }
         com.carlink.core.detect.PairingLoss.watch(app)
-        return SessionManager(
+        val manager = SessionManager(
             adapters = adapters,
             environment = environment,
             applySettings = { plan -> applySession(app, plan) },
@@ -251,6 +251,9 @@ object Connection {
             profiles = ConnectionProfiles.sharedPreferences(app),
             startPerfSession = { Perf.experiments?.startSession { Perf.facts(app) } },
         )
+        // The Reglink red display follows connecting/connected/session-end (main process; no-op elsewhere).
+        ReglinkDisplay.observe(app, manager.state)
+        return manager
     }
 
     /** Settings with the car's own hotspot filled in where the firmware lets CarLink read it. */

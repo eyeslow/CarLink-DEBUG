@@ -100,10 +100,26 @@ class AndroidAutoAdapter internal constructor(
     private val eventReceiver = receiver { intent ->
         val kind = intent.getStringExtra(AaProtocol.EXTRA_KIND) ?: return@receiver
         val detail = intent.getStringExtra(AaProtocol.EXTRA_DETAIL)
+        if (kind == AaProtocol.KIND_MEDIA) {
+            onAaMedia(detail)
+            return@receiver
+        }
         Log.i(TAG, "engine event $kind${detail?.let { " ($it)" } ?: ""}")
         val s = session ?: return@receiver
         if (kind == "PHONE_INFO") return@receiver learnPhone(s.plan, detail)
         deliver(s, s.tracker.onEvent(kind, detail, clock()))
+    }
+
+    /** The phone's now-playing metadata for the Reglink display ([AaProtocol.KIND_MEDIA]). */
+    private fun onAaMedia(detail: String?) {
+        val d = AaProtocol.parseDetail(detail).mapValues {
+            runCatching { java.net.URLDecoder.decode(it.value, "UTF-8") }.getOrDefault(it.value)
+        }
+        ReglinkNowPlaying.setAa(
+            title = d["title"]?.takeIf { it.isNotBlank() },
+            artist = d["artist"]?.takeIf { it.isNotBlank() },
+            playing = d["playing"] == "1",
+        )
     }
 
     /**
@@ -307,11 +323,13 @@ class AndroidAutoAdapter internal constructor(
     fun release() {
         ev?.stop()
         handler.removeCallbacksAndMessages(null)
+        ReglinkNowPlaying.clearAa()
         listOf(stateReceiver, eventReceiver, stoppedReceiver).forEach { runCatching { app.unregisterReceiver(it) } }
     }
 
     private fun finishStop(how: String) {
         ev?.stop()
+        ReglinkNowPlaying.clearAa()
         handler.removeCallbacks(stopTimeout)
         handler.removeCallbacks(tick)
         stopToken = null
