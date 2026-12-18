@@ -64,10 +64,12 @@ Display state priority:
 | CarLink UI in front, no connection attempt/banner | `CarLink Home` |
 
 Long text uses a software marquee at 300 ms per column (12 columns; 6 for an active-call contact),
-4 spaces between repeats. The first window is written immediately and the next only after the
-previous write returns. Short text stays static but is re-asserted every 300 ms so the stereo's
-`WELCOME` rewrite is corrected. Text is ASCII with the tested transliteration (`ä → ae`, `ö → oe`,
-`ü → ue`, `ß → ss`, other Latin accents stripped, unknown glyphs `?`, `\` → `/`), capped at 512
+4 spaces between repeats. The first window is written immediately and held for four frames
+(1200 ms) at the start of every cycle, including the active-call contact; after the hold, each next
+window is written every 300 ms, only after the previous write returns. Short text stays static
+but is re-asserted every 300 ms so the stereo's
+`WELCOME` rewrite is corrected. Text is ASCII with the tested transliteration (`Ä → AE`, `Ö → OE`,
+`Ü → UE`, `ä → ae`, `ö → oe`, `ü → ue`, `ß → ss`, `ẞ → SS`, other Latin accents stripped, unknown glyphs `?`, `\` → `/`), capped at 512
 cells.
 
 Writes stop while the screen is off or CarLink is not in front. When CarLink leaves the front and
@@ -103,7 +105,7 @@ call screens.
 - Android Auto calls are not shown on the red display because DiAuto has no caller/duration
   state for the stereo's Bluetooth hands-free path.
 - The display model, state priority, transliteration, marquee arithmetic, call split and payload
-  padding are covered by unit tests. The exact 300 ms scroll cadence and the `Connected with …`
+  padding are covered by unit tests. The exact 300 ms scroll cadence with its 1200 ms start hold and the `Connected with …`
   banner still need explicit on-car confirmation; see [REGLINK_SWC.md](REGLINK_SWC.md) for the
   detailed protocol notes.
 - Android Auto now-playing metadata is sent only while `:aa` is connected and is cleared when the

@@ -37,7 +37,7 @@ class ReglinkDisplayModelTest {
         val c = text(session = ReglinkSession(connected = false, deviceName = "Pixel 8"))
         assertEquals("Connecting with Pixel 8", c.text)
         assertEquals("Connecting w", frameText(c, 0))
-        assertEquals("with Pixel 8", frameText(c, 11))
+        assertEquals("with Pixel 8", frameText(c, 14))
     }
 
     @Test fun connectedBannerWinsOverMedia() {
@@ -55,7 +55,7 @@ class ReglinkDisplayModelTest {
         )
         assertEquals("Song - Artist", c.text)
         assertEquals("Song - Artis", frameText(c))
-        assertEquals(13 + 4, ReglinkDisplayModel.frameCount(c))
+        assertEquals(13 + 4 + 3, ReglinkDisplayModel.frameCount(c))
     }
 
     @Test fun titleOnlyArtistOnlyAndMissingFields() {
@@ -126,8 +126,11 @@ class ReglinkDisplayModelTest {
         // A long contact scrolls only in the left six columns; the duration stays fixed on the right.
         val long = content(call = ReglinkCall(ReglinkCallPhase.ACTIVE, "John Smith", activeSinceMillis = 1_000)) as ReglinkDisplayContent.Call
         assertEquals("John S|00:09", frameText(long, 0))
-        assertEquals("ohn Sm|00:09", frameText(long, 1))
-        assertEquals(ReglinkDisplayModel.frameCount(long), 14)
+        assertEquals("John S|00:09", frameText(long, 1))
+        assertEquals("John S|00:09", frameText(long, 2))
+        assertEquals("John S|00:09", frameText(long, 3))
+        assertEquals("ohn Sm|00:09", frameText(long, 4))
+        assertEquals(ReglinkDisplayModel.frameCount(long), 17)
         // Missing caller uses the private-number fallback and scrolls; duration stays put.
         val private = content(call = ReglinkCall(ReglinkCallPhase.ACTIVE, "", activeSinceMillis = 1_000)) as ReglinkDisplayContent.Call
         assertEquals("privat|00:09", frameText(private, 0))
@@ -146,7 +149,7 @@ class ReglinkDisplayModelTest {
 
     @Test fun asciiTransliterationMatchesThePanel() {
         fun enc(s: String) = String(ReglinkDisplayModel.encodeAscii(s), Charsets.US_ASCII)
-        assertEquals("AeOeUeaeoeuess", enc("ÄÖÜäöüß"))
+        assertEquals("AEOEUEaeoeuessSS", enc("ÄÖÜäöüßẞ"))
         assertEquals("Cafe", enc("Café"))
         assertEquals("??", enc("東京"))
         assertEquals("a/b", enc("a\\b"))
@@ -158,10 +161,13 @@ class ReglinkDisplayModelTest {
     @Test fun marqueeScrollsAndWrapsThroughTheGap() {
         val c = ReglinkDisplayContent.Text("CARLINK 0123456789ABCDEFGHIJ")
         assertEquals("CARLINK 0123", frameText(c, 0))
-        assertEquals("ARLINK 01234", frameText(c, 1))
-        assertEquals(32, ReglinkDisplayModel.frameCount(c))
-        assertEquals("    CARLINK ", frameText(c, 28))
-        assertEquals("CARLINK 0123", frameText(c, 32))
+        assertEquals("CARLINK 0123", frameText(c, 1))
+        assertEquals("CARLINK 0123", frameText(c, 2))
+        assertEquals("CARLINK 0123", frameText(c, 3))
+        assertEquals("ARLINK 01234", frameText(c, 4))
+        assertEquals(35, ReglinkDisplayModel.frameCount(c))
+        assertEquals("    CARLINK ", frameText(c, 31))
+        assertEquals("CARLINK 0123", frameText(c, 35))
     }
 
     @Test fun shortTextIsStaticAndLongTextIsCapped() {
@@ -169,7 +175,7 @@ class ReglinkDisplayModelTest {
         assertTrue(ReglinkDisplayModel.frameCount(home) == 1)
         assertEquals(frameText(home, 0), frameText(home, 5))
         val huge = ReglinkDisplayContent.Text("x".repeat(600))
-        assertEquals(512 + 4, ReglinkDisplayModel.frameCount(huge))
+        assertEquals(512 + 4 + 3, ReglinkDisplayModel.frameCount(huge))
     }
 
     @Test fun payloadIsPaddedToTheStockFifteenBytes() {
@@ -208,6 +214,8 @@ class ReglinkDisplayModelTest {
 
     @Test fun marqueeAndWriteCadenceIs300Millis() {
         assertEquals(300L, ReglinkDisplayModel.SPEED_MILLIS)
+        assertEquals(3, ReglinkDisplayModel.START_HOLD_FRAMES)
+        assertEquals(1200L, (ReglinkDisplayModel.START_HOLD_FRAMES + 1) * ReglinkDisplayModel.SPEED_MILLIS)
     }
 
     @Test fun hiddenContentHasNoFrames() {

@@ -162,10 +162,12 @@ radio is in front. "CarLink Home" wins over a paused connected session; `Connect
 the 5-second `Connected with …` banner win over Home while a connection starts there.
 
 Everything longer than its window scrolls as a software marquee: 300 ms per column, width 12
-(6 for the call contact), gap 4 spaces, the first window written immediately and the next only
-after the write returns. A short line stays static but is re-asserted every 300 ms, so the stock
+(6 for the call contact), gap 4 spaces. The first window is written immediately and held for
+four frames (1200 ms) at the start of every cycle, including the active-call contact; after the
+hold, each next window is written every 300 ms, only after the previous write returns. A short
+line stays static but is re-asserted every 300 ms, so the stock
 script's `WELCOME` rewrite is corrected within about a third of a second. Text is encoded as ASCII with the
-tested transliteration (`ä → ae`, `ö → oe`, `ü → ue`, `ß → ss`, other Latin accents stripped,
+tested transliteration (`Ä → AE`, `Ö → OE`, `Ü → UE`, `ä → ae`, `ö → oe`, `ü → ue`, `ß → ss`, `ẞ → SS`, other Latin accents stripped,
 unknown glyphs `?`, `\` → `/` because the panel shows `¥`), capped at 512 cells. The display is not
 written while the screen is off or CarLink is not in front (Home or projection activity resumed);
 when CarLink leaves the front and no session runs, the ticker stops and the stereo's stock script
@@ -257,6 +259,7 @@ component works when CarLink is installed as a system/privileged app. Next/Previ
 the voice button's tap/hold/double press opens home/Siri/now playing; the phone key opens recents or
 answers; volume, power and the navigation keys stay with the stereo. The volume repeat's speed and
 the recents deep link both need one on-car check. The red display's write path (a second CANBox
-binder without a CANBox callback registration), the 300 ms scroll cadence, the
+binder without a CANBox callback registration), the 300 ms scroll cadence with its 1200 ms start
+hold, the
 `Connected with …` banner, the active-call split and the AA metadata broadcast all need an on-car
 check on the CMENZX80 unit.

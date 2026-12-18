@@ -44,6 +44,8 @@ internal object ReglinkDisplayModel {
     const val DURATION_WIDTH = 5
     const val GAP = 4
     const val SPEED_MILLIS = 300L
+    /** Extra start frames shown before a scrolling marquee advances; 3 adds 900 ms to the first 300 ms. */
+    const val START_HOLD_FRAMES = 3
     const val MAX_CELLS = 512
     const val HOME_TEXT = "CarLink Home"
     const val FALLBACK_DEVICE = "phone"
@@ -101,7 +103,7 @@ internal object ReglinkDisplayModel {
 
     /**
      * Turns text into the panel's single-byte cells: ASCII with German transliteration
-     * (ä→ae, ö→oe, ü→ue, ß→ss), other Latin accents stripped, unknown glyphs as `?`.
+     * (Ä→AE, Ö→OE, Ü→UE, ä→ae, ö→oe, ü→ue, ß→ss, ẞ→SS), other Latin accents stripped, unknown glyphs as `?`.
      * Control characters become spaces; `\` becomes `/` because the panel shows it as ¥.
      */
     fun encodeAscii(text: String): ByteArray {
@@ -126,13 +128,14 @@ internal object ReglinkDisplayModel {
 
     private fun appendTransliterated(out: StringBuilder, cp: Int) {
         when (cp) {
-            0xC4 -> { out.append("Ae"); return }
-            0xD6 -> { out.append("Oe"); return }
-            0xDC -> { out.append("Ue"); return }
+            0xC4 -> { out.append("AE"); return }
+            0xD6 -> { out.append("OE"); return }
+            0xDC -> { out.append("UE"); return }
             0xE4 -> { out.append("ae"); return }
             0xF6 -> { out.append("oe"); return }
             0xFC -> { out.append("ue"); return }
             0xDF -> { out.append("ss"); return }
+            0x1E9E -> { out.append("SS"); return }
             0xC6 -> { out.append("AE"); return }
             0xE6 -> { out.append("ae"); return }
             0xD8 -> { out.append("O"); return }
@@ -236,7 +239,7 @@ internal class ReglinkMarquee(
         get() = when {
             cells.isEmpty() -> 1
             cells.size <= width -> 1
-            else -> cells.size + gap
+            else -> cells.size + gap + ReglinkDisplayModel.START_HOLD_FRAMES
         }
 
     /** Always exactly [width] bytes, padded with spaces; [step] may be any integer. */
@@ -248,7 +251,9 @@ internal class ReglinkMarquee(
             return out
         }
         val total = cells.size + gap
-        val offset = Math.floorMod(step, total)
+        val hold = ReglinkDisplayModel.START_HOLD_FRAMES
+        val phase = Math.floorMod(step, total + hold)
+        val offset = if (phase <= hold) 0 else phase - hold
         for (i in 0 until width) {
             val index = Math.floorMod(offset + i, total)
             out[i] = if (index < cells.size) cells[index] else 0x20
