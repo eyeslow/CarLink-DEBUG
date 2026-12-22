@@ -340,6 +340,7 @@ class CarPlayController(
     // CarLink: WiredStuckReset inputs.
     @Volatile private var wiredTcpAccepted = false
     @Volatile private var wiredNewPairing = false
+    @Volatile private var wiredNcm: NcmUsbBridge? = null // CarLink: #175, read by checkWiredStuck
     @Volatile private var wirelessPublishedAddress: InetAddress? = null
     @Volatile private var wirelessAlternateAddress: InetAddress? = null
     @Volatile private var wirelessAddressRecovery: HotspotAddressRecovery? = null
@@ -2835,6 +2836,7 @@ class CarPlayController(
                 is IphoneUsbHost.Iap2SessionResult.Connected -> {
                     try {
                         val ncm = openNcm(device)
+                        wiredNcm = ncm // CarLink: #175
                         runStack(result.session, ncm)
                     } catch (error: Throwable) {
                         result.session.close()
@@ -2877,7 +2879,8 @@ class CarPlayController(
             "ncm config=${configuration.id} control=${function.control.id}/${function.control.alternateSetting}" +
                 " data=${function.data.id}/${function.data.alternateSetting}" +
                 " status=${function.statusIn?.address?.let { "0x${it.toString(16)}" } ?: "none"}" +
-                " in=0x${function.bulkIn.address.toString(16)} out=0x${function.bulkOut.address.toString(16)}",
+                " in=0x${function.bulkIn.address.toString(16)} out=0x${function.bulkOut.address.toString(16)}" +
+                (if (function.statusIn == null) " controlEndpoints=${endpointList(function.control)}" else ""), // CarLink: #175
         )
         val connection = requireUsbManager().openDevice(device)
             ?: throw IphoneUsbException.DeviceUnavailable("Could not open the iPhone NCM connection")
@@ -3126,6 +3129,7 @@ class CarPlayController(
         if (resetWiredUsb == null) return
         wiredTcpAccepted = false
         wiredNewPairing = false
+        wiredNcm = null // CarLink: #175
         runCatching {
             startupTimer.schedule({ checkWiredStuck(device) }, WiredStuckReset.STUCK_AFTER_MILLIS, TimeUnit.MILLISECONDS)
         }
@@ -3139,10 +3143,35 @@ class CarPlayController(
             "wired start: no CarPlay session ${WiredStuckReset.STUCK_AFTER_MILLIS / 1000} s after the USB data paths " +
                 "opened (phase=$phase startSessionSent=${wiredStartSentAtNanos != null}); resetting the iPhone's USB once",
         )
+        logWiredStuckNcm(wiredNcm) // CarLink: #175 (read, never cleared here: an older attempt's check must not take a newer one's)
         val done = runCatching { reset(device) }.getOrDefault(false)
         debugLog("wired USB reset done=$done")
         if (done && !closed) fail(IphoneUsbException.TimedOut("The iPhone did not start CarPlay over USB; its USB was reset"))
     }
+
+    // CarLink: #175. The reset ends the attempt before WiredStartWatchdog's 30 s line, so name the NCM traffic,
+    // where the iPhone's connection attempts went and whether the status endpoint was read, as that line does.
+    private fun logWiredStuckNcm(ncm: NcmUsbBridge?) {
+        if (ncm == null) {
+            debugLog("wired start: NCM not open")
+            return
+        }
+        runCatching {
+            debugLog(
+                "wired start: NCM ${ncm.trafficSummary(vpnService?.boundPort() ?: airPlayConfig.port)} " +
+                    ncm.statusSummary(),
+            )
+            val advertised = runCatching { InetAddress.getByName(config.linkLocal).address }.getOrNull()
+            ncm.connectionAttemptSummary(advertised)?.let { debugLog("wired start: NCM connection attempts $it") }
+        }
+    }
+
+    // CarLink: #175. The control interface's endpoints when no status endpoint was found (address/type/direction).
+    private fun endpointList(usbInterface: android.hardware.usb.UsbInterface): String =
+        (0 until usbInterface.endpointCount).joinToString(",", "[", "]") {
+            val endpoint = usbInterface.getEndpoint(it)
+            "0x${endpoint.address.toString(16)}/t${endpoint.type}/${if (endpoint.direction == 0) "out" else "in"}"
+        }
 
     private fun rejectedPairRecordError(error: Throwable): String? {
         var cause: Throwable? = error
