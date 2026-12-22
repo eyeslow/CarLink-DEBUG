@@ -5,10 +5,10 @@ package com.carlink.core.connection
  * byte is the key. The stock script maps Next/Prev/Vol/Phone but drops the steering-wheel voice
  * byte `0x08`; CarLink reads the same frames through the exported CANBox callback.
  *
- * The voice byte and the two phone aliases become actions here. The volume bytes do not: the key
- * stays with the stereo, and CarLink only watches the frames to know when the button is held.
- * The script already turns the other bytes into normal Reglink keys, so mapping them raw would act
- * twice.
+ * The raw bytes resolve to their Reglink key codes ([rawCode]) so the driver's button mapping
+ * ([ReglinkKeys.action]) applies to them too. The script also turns the phone aliases and volume
+ * bytes into normal Reglink keys, so the raw path only acts where the script drops the press
+ * (voice) or where it doubles the same press (the phone aliases, deduplicated in ReglinkHeadUnit).
  */
 internal object ReglinkCanKeys {
     const val TYPE = 0x12
@@ -27,7 +27,8 @@ internal object ReglinkCanKeys {
     /**
      * The stereo's own volume key for a raw volume byte. The script already steps the volume once
      * per frame; CarLink watches the same frames to know how long the button is held and presses
-     * that key again, so the stereo keeps its overlay and step size.
+     * that key again, so the stereo keeps its overlay and step size. Only while that code is left
+     * unassigned in the driver's map.
      */
     fun volumeKey(byte: Int): Int? = when (byte) {
         VOLUME_UP_BYTE -> ReglinkKeys.VOLUME_UP
@@ -36,9 +37,17 @@ internal object ReglinkCanKeys {
     }
 
     /** Both the byte this unit sends (0x30/0x31) and the script's other aliases (0x17/0x18). */
-    fun phoneAction(byte: Int): ReglinkKeyAction? = when (byte) {
-        PHONE_A, PHONE_B -> ReglinkKeyAction.ANSWER
-        HANGUP_A, HANGUP_B -> ReglinkKeyAction.HANG_UP
+    fun phoneCode(byte: Int): Int? = when (byte) {
+        PHONE_A, PHONE_B -> ReglinkKeys.PHONE
+        HANGUP_A, HANGUP_B -> ReglinkKeys.HANG_UP
         else -> null
+    }
+
+    /** The Reglink key code for any raw key byte CarLink knows (used for both keys and learning). */
+    fun rawCode(byte: Int): Int? = when (byte) {
+        VOICE_BYTE -> ReglinkKeys.VOICE
+        VOLUME_UP_BYTE -> ReglinkKeys.VOLUME_UP
+        VOLUME_DOWN_BYTE -> ReglinkKeys.VOLUME_DOWN
+        else -> phoneCode(byte)
     }
 }

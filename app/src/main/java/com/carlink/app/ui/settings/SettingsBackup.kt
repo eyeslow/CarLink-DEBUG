@@ -35,7 +35,7 @@ object SettingsBackup {
      * only when the backup was made with it, so an older backup leaves the newer settings as they are. Kept
      * apart from [VERSION]: an older CarLink refuses a higher version but ignores keys it does not know.
      */
-    const val FIELDS = 2
+    const val FIELDS = 3
 
     private enum class Type { BOOL, INT, FLOAT, STRING }
 
@@ -87,6 +87,7 @@ object SettingsBackup {
         Field(UNIFIED, "show_advanced", Type.BOOL),
         Field(UNIFIED, "lab_unlocked", Type.BOOL),
         Field(UNIFIED, "wheel_keys", Type.STRING),
+        Field(UNIFIED, "reglink_keys", Type.STRING, since = 3),
         Field(UNIFIED, "android_auto_back", Type.BOOL),
         Field(UNIFIED, "share_battery", Type.BOOL),
         Field(UNIFIED, "ev_model", Type.STRING),

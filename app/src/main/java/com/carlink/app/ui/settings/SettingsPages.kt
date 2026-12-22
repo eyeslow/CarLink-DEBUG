@@ -30,6 +30,7 @@ import com.carlink.core.settings.AudioDelay
 import com.carlink.core.settings.ConnectionMethod
 import com.carlink.core.settings.Control
 import com.carlink.core.settings.DayNight
+import com.carlink.core.settings.ReglinkKeyMap
 import com.carlink.core.settings.SettingsCategory
 import com.carlink.core.settings.Tier
 
@@ -283,6 +284,14 @@ private fun LazyListScope.carPage(ui: SettingsUi, actions: SettingsActions, open
                 if (learned == 0) stringResource(R.string.carlink_settings_not_set)
                 else pluralStringResource(R.plurals.carlink_wheel_keys_value, learned, learned),
                 { openSheet(SheetKey.of(EssentialSheet.WHEEL_KEYS)) }, description = stringResource(R.string.carlink_wheel_keys_detail))
+            if (ui.isReglink) {
+                GroupDivider()
+                val mapped = ReglinkKeyMap.effective(u.reglinkKeys).size
+                ChoiceRow(stringResource(R.string.carlink_reglink_keys),
+                    pluralStringResource(R.plurals.carlink_reglink_keys_value, mapped, mapped),
+                    { openSheet(SheetKey.of(EssentialSheet.REGLINK_KEYS)) },
+                    description = stringResource(R.string.carlink_reglink_keys_detail))
+            }
         }
     }
     item("location") {

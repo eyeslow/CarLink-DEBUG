@@ -59,6 +59,9 @@ class GalleryEntry(
 private val previewWheelKeys = mapOf(WheelAction.VOICE to 84, WheelAction.HANG_UP to 600, WheelAction.NEXT to 87,
     WheelAction.PREVIOUS to 88)
 
+/** Reglink buttons for the gallery: the built-in defaults plus one learned navigation button (40 → Left). */
+private val previewReglinkKeys = com.carlink.core.settings.ReglinkKeyMap.assign(null, WheelAction.LEFT, 40)
+
 /**
  * Every registered screen state. To add a screen, append entries that call its stateless
  * content composable (the one its @Preview functions use) with preview fakes.
@@ -443,6 +446,24 @@ private fun settingsEntries(): List<GalleryEntry> = listOf(
             startCategory = SettingsCategory.CAR)
         com.carlink.app.ui.settings.WheelKeysSheet(previewWheelKeys, onChange = {}, onDismiss = {},
             initialLearning = WheelAction.ANSWER)
+    },
+    // Reglink head unit: the Car page offers Reglink buttons (any Reglink code can be learned).
+    GalleryEntry("settings", "car-reglink") {
+        SettingsContent(settingsPreviewUi(byd = false, isReglink = true, reglinkKeys = previewReglinkKeys),
+            SettingsPreviewActions, onBack = {}, startCategory = SettingsCategory.CAR)
+    },
+    // Settings › Car › Reglink buttons: the default map plus one learned code (40 → Left).
+    GalleryEntry("settings", "sheet-reglink-keys", opensWindow = true) {
+        SettingsContent(settingsPreviewUi(byd = false, isReglink = true, reglinkKeys = previewReglinkKeys),
+            SettingsPreviewActions, onBack = {}, startCategory = SettingsCategory.CAR,
+            initialSheet = SheetKey.of(EssentialSheet.REGLINK_KEYS))
+    },
+    // Learn pressed: waiting for a Reglink key with the countdown, Leave to the stereo and Cancel.
+    GalleryEntry("settings", "sheet-reglink-keys-learning", opensWindow = true) {
+        SettingsContent(settingsPreviewUi(byd = false, isReglink = true, reglinkKeys = previewReglinkKeys),
+            SettingsPreviewActions, onBack = {}, startCategory = SettingsCategory.CAR)
+        com.carlink.app.ui.settings.ReglinkKeysSheet(previewReglinkKeys, isDefault = false, onChange = {},
+            onReset = {}, onDismiss = {}, initialLearning = WheelAction.VOICE)
     },
     // The old Navigation deep link opens Car, where its rows now sit.
     GalleryEntry("settings", "navigation") {

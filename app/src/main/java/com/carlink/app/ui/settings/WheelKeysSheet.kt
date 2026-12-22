@@ -181,6 +181,8 @@ internal val WheelAction.label: Int
         WheelAction.ANSWER -> R.string.carlink_wheel_action_answer
         WheelAction.HANG_UP -> R.string.carlink_wheel_action_hang_up
         WheelAction.PLAY_PAUSE -> R.string.carlink_wheel_action_play_pause
+        WheelAction.PLAY -> R.string.carlink_wheel_action_play
+        WheelAction.PAUSE -> R.string.carlink_wheel_action_pause
         WheelAction.NEXT -> R.string.carlink_wheel_action_next
         WheelAction.PREVIOUS -> R.string.carlink_wheel_action_previous
         WheelAction.LEFT -> R.string.carlink_wheel_action_left
@@ -194,7 +196,7 @@ internal val WheelAction.label: Int
     }
 
 @get:StringRes
-private val WheelAction.detail: Int?
+internal val WheelAction.detail: Int?
     get() = when (this) {
         WheelAction.VOICE -> R.string.carlink_wheel_action_voice_detail
         WheelAction.LEFT -> R.string.carlink_wheel_action_left_detail
@@ -206,12 +208,14 @@ private val WheelAction.detail: Int?
     }
 
 @get:DrawableRes
-private val WheelAction.icon: Int
+internal val WheelAction.icon: Int
     get() = when (this) {
         WheelAction.VOICE -> R.drawable.carlink_ic_mic
         WheelAction.ANSWER -> R.drawable.carlink_ic_call
         WheelAction.HANG_UP -> R.drawable.carlink_ic_call_end
         WheelAction.PLAY_PAUSE -> R.drawable.carlink_ic_play_pause
+        WheelAction.PLAY -> R.drawable.carlink_ic_play_arrow
+        WheelAction.PAUSE -> R.drawable.carlink_ic_pause_circle
         WheelAction.NEXT -> R.drawable.carlink_ic_skip_next
         WheelAction.PREVIOUS -> R.drawable.carlink_ic_skip_previous
         WheelAction.LEFT, WheelAction.BACK -> R.drawable.carlink_ic_arrow_back

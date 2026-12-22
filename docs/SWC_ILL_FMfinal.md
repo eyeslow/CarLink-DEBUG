@@ -1,8 +1,11 @@
 # SWC_ILL_FMfinal branch notes
 
 This branch adds working steering-wheel controls and the red dot-matrix display for Reglink
-stereos, and the CarPlay/Android Auto hooks those features need. Other head units keep their
-existing behaviour; every new path is gated to the Reglink unit or to a running projection session.
+stereos, and the CarPlay/Android Auto hooks those features need. On `ReglinkCustomSWC` (based on
+this branch) the Reglink button mapping is the driver's own: Settings › Car › Reglink buttons lets
+any steering-wheel or panel button be learned for any action (see [REGLINK_SWC.md](REGLINK_SWC.md)).
+Other head units keep their existing behaviour; every new path is gated to the Reglink unit or to a
+running projection session.
 
 The detailed implementation reference is [REGLINK_SWC.md](REGLINK_SWC.md). The engine-side hooks
 are listed in [VENDOR_CHANGES.md](VENDOR_CHANGES.md).
@@ -16,33 +19,40 @@ and audio policy.
 
 ## Steering-wheel controls
 
-| Button | CarPlay | Android Auto |
-|---|---|---|
-| Volume up / down | Held presses keep stepping the stereo's own volume key (first repeat after 500 ms, then every 180 ms) until the release frame. The stereo still controls its overlay and step size. | Same |
-| Previous / Next | One track on press; hold for rewind / fast-forward | One track on press; hold for rewind / fast-forward |
-| Play / Pause / Play-pause | CarPlay media HID keys | Android Auto media keys |
-| Voice / Siri, tap | CarPlay Home screen | Android Auto Assistant |
-| Voice / Siri, hold | Siri | Android Auto Assistant |
-| Voice / Siri, double press | CarPlay now-playing screen (`requestUI nowplaying://`) | Android Auto Assistant |
-| Answer call | With a ringing, dialing or connected call: answer. Without a call: open the iPhone's recent calls (`requestUI mobilephone-recents://`). | `KEYCODE_CALL` |
-| Hang up | End the call | `KEYCODE_ENDCALL` |
+The mapping is configurable (Settings › Car › Reglink buttons): one row per action, Learn (binds
+the Reglink key service itself, so no session is needed), Leave to the stereo and Restore defaults.
+The default assignment is the table's code column; Learn works for any code the key service
+reports, including volume and Mode. Changes apply from the next connection.
 
-Mode is not intercepted: code `18` is unmapped, so the Reglink head unit handles Mode itself
-again, including the stock mute on a hold.
+| Action (default code) | CarPlay | Android Auto |
+|---|---|---|
+| Volume up / down (not mapped by default) | Held presses keep stepping the stereo's own volume key (first repeat after 500 ms, then every 180 ms) until the release frame. The stereo still controls its overlay and step size. Mapping code 16/17 to an action consumes the press and stops that repeat. | Same |
+| Previous (65) / Next (66) | One track on press; hold for rewind / fast-forward | One track on press; hold for rewind / fast-forward |
+| Play (69) / Pause (70) / Play-pause (72) | CarPlay media HID keys | Android Auto media keys |
+| Voice / Siri (21) | Single press opens Siri | Single press opens the Android Auto Assistant |
+| Answer call (22) | With a ringing, dialing or connected call: answer. Without a call: open the iPhone's recent calls (`requestUI mobilephone-recents://`). | `KEYCODE_CALL` |
+| Hang up (23) | End the call | `KEYCODE_ENDCALL` |
+| Left / Right / Up / Down / Select / Back / Home | CarPlay's knob HID (wheel turns, select/back down-up, Home) | `KEYCODE_SOFT_LEFT`/`SOFT_RIGHT`, `DPAD_*`, `BACK`, `HOME` |
+| CarLink controls | Opens/closes CarLink's floating panel (single press) | Same |
+
+By default Mode (code 18) is not intercepted, so the Reglink head unit handles Mode itself again,
+including the stock mute on a hold. It can be assigned an action in the Reglink buttons screen;
+once mapped, CarLink consumes it.
 
 The raw Raise Mazda frames use data type `0x12`:
 
-- `0x08` is the steering-wheel voice key, which the stock script drops.
-- `0x00` is the release for a held key; it ends the voice hold and the volume repeat.
-- `0x14` / `0x15` are volume up/down. CarLink does not consume them; it watches them only to time
-  the hold while the stereo's script performs the normal step.
-- `0x30` / `0x31` and `0x17` / `0x18` are both accepted phone answer/hang-up pairs.
+- `0x08` is the steering-wheel voice key, which the stock script drops. It resolves to Reglink
+  code 21 and follows the driver's map (voice by default: one press opens Siri / the Assistant).
+- `0x00` is the release for a held key; it ends the volume repeat.
+- `0x14` / `0x15` are volume up/down. While codes 16/17 are unassigned CarLink does not consume
+  them; it watches them only to time the hold while the stereo's script performs the normal step.
+- `0x30` / `0x31` and `0x17` / `0x18` are both accepted phone answer/hang-up pairs; they resolve
+  to codes 22/23 and follow the driver's map.
 - Voice and phone presses use a 2-second two-way dedup between the script's internal key and the
   raw frame, so the two paths never act twice. Releases are not deduped.
 
-The CarPlay voice tap waits through a 400 ms double-press window before opening Home. A hold of
-600 ms opens Siri instead. Android Auto uses one Assistant command per press and has no
-hold/double gestures.
+The voice button is a plain single press: Siri on CarPlay, the Assistant on Android Auto. There is
+no hold or double-press voice gesture.
 
 ## Reglink red dot-matrix display
 

@@ -38,6 +38,7 @@ class SettingsStoresTest {
             showAdvanced = true,
             labUnlocked = true,
             wheelKeys = mapOf(WheelAction.VOICE to 84, WheelAction.HANG_UP to 3002),
+            reglinkKeys = mapOf(WheelAction.VOICE to 40, WheelAction.NEXT to 66),
             mediaLevelDb = -3,
             navigationLevelDb = 6,
             callLevelDb = -12,

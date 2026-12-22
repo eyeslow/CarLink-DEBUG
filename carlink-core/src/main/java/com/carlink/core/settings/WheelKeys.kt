@@ -20,6 +20,8 @@ enum class WheelAction(val standardKeyCode: Int, val autoKeyCode: Int = standard
     ANSWER(KeyEvent.KEYCODE_CALL),
     HANG_UP(KeyEvent.KEYCODE_ENDCALL),
     PLAY_PAUSE(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE),
+    PLAY(KeyEvent.KEYCODE_MEDIA_PLAY),
+    PAUSE(KeyEvent.KEYCODE_MEDIA_PAUSE),
     NEXT(KeyEvent.KEYCODE_MEDIA_NEXT),
     PREVIOUS(KeyEvent.KEYCODE_MEDIA_PREVIOUS),
     LEFT(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_SOFT_LEFT),
@@ -44,6 +46,13 @@ enum class WheelAction(val standardKeyCode: Int, val autoKeyCode: Int = standard
  * is unit tested; stored in [UnifiedSettings.wheelKeys] and written at each session start.
  */
 object WheelKeys {
+    /**
+     * The app's broadcast that opens or closes CarLink's floating panel over a projection
+     * (`ProjectionVisibility.ACTION_CONTROLS_KEY`); the learned [WheelAction.CARLINK] key and a
+     * Reglink button mapped to it both send it.
+     */
+    const val CONTROLS_KEY_ACTION = "com.carlink.app.action.SWITCHER_CONTROLS_KEY"
+
     /**
      * Keys a button cannot be learned as: volume must keep working (Android Auto never sees it
      * anyway), and Home and Power belong to the system. Back is the Back action's alone ([canLearn] with the action).

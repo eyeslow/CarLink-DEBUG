@@ -83,6 +83,7 @@ import com.carlink.core.settings.Control
 import com.carlink.core.settings.DayNight
 import com.carlink.core.settings.InterfaceSize
 import com.carlink.core.settings.Picture
+import com.carlink.core.settings.ReglinkKeyMap
 import com.carlink.core.settings.WifiDetails
 import com.carlink.core.settings.isValid
 import com.carlink.app.ui.premium.GlassButton
@@ -207,6 +208,12 @@ internal fun SettingsSheetHost(key: String?, ui: SettingsUi, actions: SettingsAc
             CarBrandPicker(ui.carBrand, ui.detectedBrand, onSelect = { actions.setCarBrand(it); onDismiss() })
         }
         EssentialSheet.WHEEL_KEYS -> WheelKeysSheet(u.wheelKeys, onChange = { keys -> actions.update { it.copy(wheelKeys = keys) } },
+            onDismiss = onDismiss)
+        EssentialSheet.REGLINK_KEYS -> ReglinkKeysSheet(
+            keys = ReglinkKeyMap.effective(u.reglinkKeys),
+            isDefault = u.reglinkKeys == null,
+            onChange = { keys -> actions.update { it.copy(reglinkKeys = keys) } },
+            onReset = { actions.update { it.copy(reglinkKeys = null) } },
             onDismiss = onDismiss)
     }
 }

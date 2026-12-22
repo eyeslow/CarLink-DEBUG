@@ -4,7 +4,9 @@ Reglink stereos (the MTK6580 `CMENZX80-U1`, and other units running the same
 `com.reglink.services` app) do not deliver their steering-wheel and panel buttons as Android key
 events. They send proprietary Reglink key codes inside `com.reglink.services`, which dispatches
 them to registered key clients. CarLink registers as one while a projection session runs and turns
-the useful codes into the standard keys CarPlay and Android Auto already handle.
+each code the driver has mapped to an action into the standard keys CarPlay and Android Auto
+already handle. The mapping is the driver's (Settings › Car › Reglink buttons, see
+[Changing the mapping](#changing-the-mapping)); the built-in defaults are the projection keys below.
 
 The OTA image this was researched from is `CMENZX80-U1_R8010_S2.02` (Android 8.1, MT6580,
 `k80_bsp`). The decompiled sources used for the analysis were not committed.
@@ -48,34 +50,74 @@ other long presses are left to the stereo's own handling (mute).
 
 ## What CarLink does with them
 
-| Button | Reglink code | CarPlay | Android Auto |
+Each action can be assigned to any Reglink button (see below). The defaults and what each action
+does:
+
+| Action | Default Reglink code | CarPlay | Android Auto |
 |---|---:|---|---|
 | Previous | 65 | `CarPlayMediaButton.PREVIOUS`; held: `REWIND` | `KEYCODE_MEDIA_PREVIOUS`; held: `KEYCODE_MEDIA_REWIND` |
 | Next | 66 | `CarPlayMediaButton.NEXT`; held: `FAST_FORWARD` | `KEYCODE_MEDIA_NEXT`; held: `KEYCODE_MEDIA_FAST_FORWARD` |
 | Play | 69 | `CarPlayMediaButton.PLAY` | `KEYCODE_MEDIA_PLAY` |
 | Pause | 70 | `CarPlayMediaButton.PAUSE` | `KEYCODE_MEDIA_PAUSE` |
-| Play/pause | 72 | `CarPlayMediaButton.PLAY_PAUSE` | `KEYCODE_MEDIA_PLAY_PAUSE` |
-| Voice / Siri, tap | 21 | `CarPlayHostIntegration.requestCarPlayHome()` (CarPlay home screen) | `COMMAND_VOICE` (Assistant) |
-| Voice / Siri, hold | 21 | `CarPlayHostIntegration.requestSiri()` | `COMMAND_VOICE` |
-| Voice / Siri, double press | 21 | CarPlay now-playing screen (`requestUI nowplaying://`) | `COMMAND_VOICE` |
+| Play / Pause | 72 | `CarPlayMediaButton.PLAY_PAUSE` | `KEYCODE_MEDIA_PLAY_PAUSE` |
+| Voice assistant | 21 | `CarPlayHostIntegration.requestSiri()` on a single press | `COMMAND_VOICE` (Assistant) |
 | Answer call | 22 | with a call: `CarPlayHostIntegration.answerCall()`; without one: the iPhone's recent calls (`requestUI mobilephone-recents://`) | `KEYCODE_CALL` |
 | Hang up | 23 | `CarPlayHostIntegration.endCall()` | `KEYCODE_ENDCALL` |
+| Left (knob turns left) | — | knob HID `wheel = -1` | `KEYCODE_SOFT_LEFT` |
+| Right (knob turns right) | — | knob HID `wheel = +1` | `KEYCODE_SOFT_RIGHT` |
+| Up | — | knob HID `wheel = -1` | `KEYCODE_DPAD_UP` |
+| Down | — | knob HID `wheel = +1` | `KEYCODE_DPAD_DOWN` |
+| Select / OK | — | knob HID `select` down/up | `KEYCODE_DPAD_CENTER` |
+| Back | — | knob HID `back` down/up | `KEYCODE_BACK` |
+| Home | — | `CarPlayHostIntegration.requestCarPlayHome()` | `KEYCODE_HOME` |
+| CarLink controls | — | broadcast `com.carlink.app.action.SWITCHER_CONTROLS_KEY` (opens/closes the floating panel) | same |
 
-Mode (code 18) is not mapped or consumed: CarLink's key callback returns unhandled, so the Reglink
-head unit keeps its own Mode behavior, including the stock mute on a hold.
+Voice is a plain single press: Siri on CarPlay, the Assistant on Android Auto. There are no hold or
+double-press voice gestures. Navigation actions go through CarPlay's knob HID device
+(`CarPlayHostIntegration.requestKnob`, the same reports CarPlay's own remote keys send).
+
+By default only the eight projection keys above are mapped. Mode (18), volume (16/17), power,
+Source and the stereo's own keys are not mapped or consumed: CarLink's key callback returns
+unhandled, so the Reglink head unit keeps its own behavior, including the stock mute on a hold.
+
+## Changing the mapping
+
+Settings › Car › Reglink buttons appears only on Reglink head units. It lists every action with
+its current Reglink code, a **Learn** button, **Leave to the stereo** inside the Learn panel, and
+**Restore defaults** at the bottom.
+
+- **Learn** binds `com.reglink.services` itself as a short-lived key client, so it works with no
+  projection session. The first button pressed (steering wheel or panel) becomes that action's
+  code; a code belongs to one action, so learning a used code moves it off the other action.
+  On a Raise Mazda CAN adapter Learn also registers the CANBox callback, so the voice byte (`0x08`,
+  which the script drops) and the phone aliases are learnable too. Learning while a projection is
+  running also triggers the live action on that session.
+- **Leave to the stereo** removes the action's assignment: pressing that button does nothing in
+  CarLink and the head unit's own script handles it again.
+- Any code the key service reports can be assigned, including volume (16/17) and Mode (18).
+  Once assigned, CarLink consumes that press for the action; Mode is therefore left to the stereo
+  only while it stays unmapped.
+- The map is stored in `UnifiedSettings.reglinkKeys` (`carlink_unified` preference `reglink_keys`,
+  `ACTION=code` entries). Absent (never edited) means the built-in defaults; after the first edit
+  the whole map is stored, so an action absent from it is deliberately unassigned. The map is read
+  when a session starts, so changes apply from the next connection.
+- The table above is built on the same `WheelAction` vocabulary as the generic steering-wheel
+  screen, so the labels and the engine deliveries stay in one place.
 
 A Next/Previous hold of 600 ms or more is a seek: CarPlay gets a held `FAST_FORWARD`/`REWIND` media
 HID key and the session declares the seek keys; Android Auto gets
 `KEYCODE_MEDIA_FAST_FORWARD`/`KEYCODE_MEDIA_REWIND` down/up. A short press still changes one track
 (Android Auto's down is deferred to the release so a long press never also skips).
 
-Volume still belongs to the stereo, but CarLink now extends the hold. The box sends the press
-frame, **one** repeat frame about a second later and then nothing until the release, and the stock
-script turns each frame into one normal step (so a five-second hold moved the volume twice).
-CarLink leaves codes 16/17 unconsumed, watches the same raw `0x14`/`0x15` frames, and while the
-button is held presses the stereo's own 16/17 key through `IKeyService` again (first after 500 ms,
-then every 180 ms) until the `0x00` release. Every step is still the stereo's own: its overlay,
-step size and audio policy stay in charge. A lost release ends the repeat after 10 s.
+Volume belongs to the stereo while codes 16/17 are unassigned (the default), and CarLink extends
+the hold. The box sends the press frame, **one** repeat frame about a second later and then
+nothing until the release, and the stock script turns each frame into one normal step (so a
+five-second hold moved the volume twice). CarLink leaves codes 16/17 unconsumed, watches the same
+raw `0x14`/`0x15` frames, and while the button is held presses the stereo's own 16/17 key through
+`IKeyService` again (first after 500 ms, then every 180 ms) until the `0x00` release. Every step is
+still the stereo's own: its overlay, step size and audio policy stay in charge. A lost release ends
+the repeat after 10 s. If the driver maps code 16 or 17 to an action, CarLink consumes that press
+and the hold repeat does not run for it.
 
 The raw volume frames are used only for timing. CarLink does not consume the key the script
 already sends, and the box's own repeat frame neither restarts the hold nor adds a second step of
@@ -89,22 +131,21 @@ For data type `0x12`:
 
 | First data byte | Meaning | Action |
 |---:|---|---|
-| `0x08` | steering-wheel voice, dropped by `raise_mazda` | CarPlay: tap home, hold Siri, double press now playing; Android Auto: Assistant |
-| `0x00` | any wheel button released | ends the held voice press and the volume repeat |
-| `0x14`, `0x15` | volume up/down, already stepped by the script | timing only: a held key is pressed again every 180 ms until `0x00` |
+| `0x08` | steering-wheel voice, dropped by `raise_mazda` | Reglink code 21: whatever action the driver mapped there (voice by default: single press, Siri or Assistant) |
+| `0x00` | any wheel button released | ends the volume repeat |
+| `0x14`, `0x15` | volume up/down, already stepped by the script | timing only while 16/17 are unassigned: a held key is pressed again every 180 ms until `0x00` |
 | `0x30`, `0x17` | Phone (this unit sends `0x30`; scripts also map `0x17`) | answer, or the iPhone's recent calls when there is no call |
 | `0x31`, `0x18` | Hang up (this unit sends `0x31`; scripts also map `0x18`) | hang up |
 
 Phone and voice presses use a 2 s two-way dedup: if the script already produced the same internal
 key, the raw frame does nothing; if the raw path acted first, the later internal duplicate is
-consumed. Releases are not deduped, so either path can end a press it started. Other raw bytes are
-left to the script.
+consumed. Releases are not deduped. The raw bytes resolve to their Reglink codes and then through
+the driver's map, so remapping code 21, 22 or 23 also changes what the raw voice or phone byte
+does. Other raw bytes are left to the script.
 
-A CarPlay voice tap presses CarPlay's Home button after a 400 ms double-press window; a hold of
-600 ms opens Siri instead, and a second press inside that
-window opens the now-playing screen (`requestUI nowplaying://`, the car's Media shortcut). Android
-Auto takes one Assistant per press and has no hold/double gestures. The commands go through
-DiPlay's `CarPlayHostIntegration` (`docs/VENDOR_CHANGES.md`).
+The voice button is a single press: Siri on CarPlay, the Assistant on Android Auto. There is no
+hold or double-press voice gesture (`requestUI nowplaying://` is no longer used). The commands go
+through DiPlay's `CarPlayHostIntegration` (`docs/VENDOR_CHANGES.md`).
 
 The accept key follows the call state DiPlay already follows from iAP2 `CallStateUpdate`
 (`CarPlayHostIntegration.callActive()`): with a ringing, dialing or connected call it answers as
@@ -112,9 +153,10 @@ before; with no call at all it opens the iPhone's recent calls in CarPlay
 (`requestUI mobilephone-recents://`). The two raw phone aliases and the script's internal 22/23 key
 share that decision, and the hang-up key is unchanged.
 
-Keys CarLink does not consume are left to the stereo: volume (16/17), power (15), Source (19),
-Mute (20), Navi (24), Music (25), Video (26), Radio (28), EQ (31), Settings (33), Car (40), Apps
-(41), AC (42), right camera (43), brightness (48/49), the D-pad (60–64), and the app keys.
+Codes not in the driver's map are left to the stereo. By default that is volume (16/17), Mode (18),
+power (15), Source (19), Mute (20), Navi (24), Music (25), Video (26), Radio (28), EQ (31), Settings
+(33), Car (40), Apps (41), AC (42), right camera (43), brightness (48/49), the D-pad (60–64), and
+the app keys; any of them can be assigned a new action with Learn.
 
 ## Red display (Raise Mazda only)
 

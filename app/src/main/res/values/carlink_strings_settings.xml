@@ -310,6 +310,8 @@
     <string name="carlink_wheel_action_answer">Answer call</string>
     <string name="carlink_wheel_action_hang_up">Hang up</string>
     <string name="carlink_wheel_action_play_pause">Play / Pause</string>
+    <string name="carlink_wheel_action_play">Play</string>
+    <string name="carlink_wheel_action_pause">Pause</string>
     <string name="carlink_wheel_action_next">Next</string>
     <string name="carlink_wheel_action_previous">Previous</string>
     <string name="carlink_wheel_action_left">Left (knob turns left)</string>
@@ -339,6 +341,26 @@
     <string name="carlink_wheel_key_waiting_note">Volume and Home buttons cannot be used. Back cancels, except when learning Back.</string>
     <string name="carlink_wheel_key_timed_out">No button arrived. The stereo may keep that one for itself.</string>
     <string name="carlink_wheel_key_cancel">Cancel</string>
+    <string name="carlink_reglink_keys">Reglink buttons</string>
+    <string name="carlink_reglink_keys_detail">Choose what each steering-wheel and panel button does in CarPlay and Android Auto</string>
+    <plurals name="carlink_reglink_keys_value">
+        <item quantity="one">%d button mapped</item>
+        <item quantity="other">%d buttons mapped</item>
+    </plurals>
+    <string name="carlink_reglink_keys_sheet_body">Tap Learn, then press the button on the steering wheel or panel. Buttons you leave to the stereo keep their normal job. Changes apply from the next connection.</string>
+    <string name="carlink_reglink_key_learn">Learn</string>
+    <string name="carlink_reglink_key_reset">Restore defaults</string>
+    <string name="carlink_reglink_key_default">Default</string>
+    <string name="carlink_reglink_key_unassigned">Left to the stereo</string>
+    <string name="carlink_reglink_key_value">%1$s · %2$d</string>
+    <string name="carlink_reglink_key_unnamed">Key %1$d</string>
+    <string name="carlink_reglink_key_waiting_note">Press any steering-wheel or panel button. Cancel to stop.</string>
+    <string name="carlink_reglink_key_leave">Leave to the stereo</string>
+    <string name="carlink_reglink_key_timed_out">No button arrived. The stereo may keep that one for itself.</string>
+    <string name="carlink_reglink_button_phone">Phone</string>
+    <string name="carlink_reglink_button_volume_up">Volume up</string>
+    <string name="carlink_reglink_button_volume_down">Volume down</string>
+    <string name="carlink_reglink_button_mode">Mode</string>
     <string name="carlink_settings_setup_again">Set up again</string>
     <string name="carlink_settings_setup_again_detail">Permissions, car brand and pairing a phone, step by step</string>
     <string name="carlink_settings_aa_on_screen">Android Auto on this screen (experimental)</string>

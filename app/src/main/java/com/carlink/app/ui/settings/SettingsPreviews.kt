@@ -38,6 +38,9 @@ fun settingsPreviewUi(
     carBrand: com.carlink.core.settings.CarBrand? = null,
     wheelKeys: Map<com.carlink.core.settings.WheelAction, Int> = emptyMap(),
     shareBattery: Boolean = false,
+    /** Reglink head unit: the Reglink button map and the Reglink-only row/sheet. */
+    isReglink: Boolean = false,
+    reglinkKeys: Map<com.carlink.core.settings.WheelAction, Int>? = null,
 ): SettingsUi = SettingsUi(
     unified = UnifiedSettings(
         connectionMethod = ConnectionMethod.AUTOMATIC,
@@ -48,6 +51,7 @@ fun settingsPreviewUi(
         showAdvanced = showAdvanced,
         labUnlocked = lab,
         wheelKeys = wheelKeys,
+        reglinkKeys = reglinkKeys,
         shareBattery = shareBattery,
         evModel = if (shareBattery) com.carlink.core.ev.EvCarModel.SEAL_82 else com.carlink.core.ev.EvCarModel.AUTOMATIC,
     ),
@@ -59,6 +63,7 @@ fun settingsPreviewUi(
     detectedBrand = null,
     versionName = "1.0.0",
     advancedValues = if (loading) null else previewEngineValues,
+    isReglink = isReglink,
 )
 
 /** Does nothing; previews and the gallery only render. */

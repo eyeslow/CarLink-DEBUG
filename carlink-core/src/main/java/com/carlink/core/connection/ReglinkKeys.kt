@@ -1,28 +1,17 @@
 package com.carlink.core.connection
 
-import android.view.KeyEvent
+import com.carlink.core.settings.WheelAction
 
 /**
  * The steering-wheel and panel keys of a Reglink head unit (`com.reglink.services`, e.g. the
  * MTK6580 CMENZX80-U1). They are **not** Android key events: `KeyService` dispatches these
- * proprietary codes to registered key clients. [ReglinkHeadUnit] turns the projection-relevant
- * ones into the standard keys CarPlay and Android Auto already handle.
+ * proprietary codes to registered key clients. [ReglinkHeadUnit] turns each code the driver has
+ * mapped to a [WheelAction] into the standard key each engine already handles.
  *
- * Codes from `com.reglink.common.KeyCodes`; sound/volume, power, source, Mode and the stereo's own
- * app keys are deliberately absent from [action] so the head unit keeps them. [VOLUME_UP] and
- * [VOLUME_DOWN] are only named for [ReglinkHeadUnit]'s repeat, which presses the stereo's own keys.
+ * The named codes come from `com.reglink.common.KeyCodes`; the default assignment lives in
+ * [com.carlink.core.settings.ReglinkKeyMap]. A code absent from the map is left to the stereo
+ * (volume, power, source, Mode and its own app keys unless the driver maps them).
  */
-internal enum class ReglinkKeyAction {
-    PREVIOUS,
-    NEXT,
-    PLAY_PAUSE,
-    PLAY,
-    PAUSE,
-    VOICE,
-    ANSWER,
-    HANG_UP,
-}
-
 internal object ReglinkKeys {
     const val PREVIOUS = 65
     const val NEXT = 66
@@ -33,32 +22,11 @@ internal object ReglinkKeys {
     const val PHONE = 22
     const val HANG_UP = 23
 
-    /** The stereo's own volume keys, pressed again by CarLink while a held button repeats. */
+    /** The stereo's own volume keys, repeated by CarLink while held when they stay unassigned. */
     const val VOLUME_UP = 16
     const val VOLUME_DOWN = 17
 
-    /** The action for a Reglink code, or null for a key the head unit keeps (volume, power, …). */
-    fun action(code: Int): ReglinkKeyAction? = when (code) {
-        PREVIOUS -> ReglinkKeyAction.PREVIOUS
-        NEXT -> ReglinkKeyAction.NEXT
-        PLAY -> ReglinkKeyAction.PLAY
-        PAUSE -> ReglinkKeyAction.PAUSE
-        PLAY_PAUSE -> ReglinkKeyAction.PLAY_PAUSE
-        VOICE -> ReglinkKeyAction.VOICE
-        PHONE -> ReglinkKeyAction.ANSWER
-        HANG_UP -> ReglinkKeyAction.HANG_UP
-        else -> null
-    }
-
-    /** The standard Android key for [action], or null for voice / Siri, which CarLink handles itself. */
-    fun androidKeyCode(action: ReglinkKeyAction): Int? = when (action) {
-        ReglinkKeyAction.PREVIOUS -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
-        ReglinkKeyAction.NEXT -> KeyEvent.KEYCODE_MEDIA_NEXT
-        ReglinkKeyAction.PLAY -> KeyEvent.KEYCODE_MEDIA_PLAY
-        ReglinkKeyAction.PAUSE -> KeyEvent.KEYCODE_MEDIA_PAUSE
-        ReglinkKeyAction.PLAY_PAUSE -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
-        ReglinkKeyAction.ANSWER -> KeyEvent.KEYCODE_CALL
-        ReglinkKeyAction.HANG_UP -> KeyEvent.KEYCODE_ENDCALL
-        ReglinkKeyAction.VOICE -> null
-    }
+    /** The action assigned to a Reglink code, or null when the stereo keeps that button. */
+    fun action(code: Int, keys: Map<WheelAction, Int>): WheelAction? =
+        keys.entries.firstOrNull { it.value == code }?.key
 }

@@ -66,6 +66,8 @@ data class SettingsUi(
     val rootAvailable: Boolean = false,
     /** Enabled vendor projection apps that take the phone first (ZLink, FYT's Car Link), by name. */
     val otherProjectionApps: List<String> = emptyList(),
+    /** A Reglink head unit (`com.reglink.services`): its own button-mapping sheet is offered. */
+    val isReglink: Boolean = false,
 )
 
 /** What Settings can change; the ViewModel implements it, previews fake it. */
@@ -174,7 +176,7 @@ internal val SettingsCategory.selectedIcon: Int
 /** The bottom sheets Settings opens; saved by [key] so a rotation keeps the sheet open. */
 internal enum class EssentialSheet {
     CONNECTION_METHOD, CAR_HOTSPOT, SAME_WIFI, PICTURE, INTERFACE_SIZE, ANDROID_AUTO_SIZE, DAY_NIGHT, NIGHT_START, NIGHT_END,
-    DRIVING_SIDE, SOUND, AUDIO_DELAY, APPEARANCE, LAYOUT, CARLINK_SIZE, RENDERING, CAR_BRAND, WHEEL_KEYS,
+    DRIVING_SIDE, SOUND, AUDIO_DELAY, APPEARANCE, LAYOUT, CARLINK_SIZE, RENDERING, CAR_BRAND, WHEEL_KEYS, REGLINK_KEYS,
     MEDIA_LEVEL, NAVIGATION_LEVEL, CALL_LEVEL, CALL_STREAM, MIC_GAIN,
     /** Media, directions and call levels together. */
     LEVELS,

@@ -242,6 +242,7 @@ fun SettingsScreen(vm: CarLinkViewModel, onBack: () -> Unit, navigate: (Route) -
         phones = home.phones,
         rootAvailable = rootAvailable,
         otherProjectionApps = otherApps?.apps.orEmpty(),
+        isReglink = com.carlink.core.connection.CarLinkCore.isReglink(context),
     )
     SettingsContent(ui, actions, onBack, startCategory)
     if (askPasswords) BackupPasswordsDialog(onChoose = { include ->

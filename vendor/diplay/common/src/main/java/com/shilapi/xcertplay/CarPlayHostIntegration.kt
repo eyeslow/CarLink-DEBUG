@@ -288,6 +288,15 @@ object CarPlayHostIntegration {
     fun requestCarPlayHome(): Boolean = CarPlayBackgroundSession.snapshot()?.controller
         ?.sendKnob(AirPlayKnobState(home = true), momentary = true) == true
 
+    /**
+     * CarLink: a knob HID report on the running session (wheel turn, select, back, home) for a
+     * Reglink navigation button mapped in Settings; false without a session. `momentary` is true
+     * for a wheel step / Home press and false for the select / back down-up pair, as CarPlay's own
+     * remote keys send them.
+     */
+    fun requestKnob(state: AirPlayKnobState, momentary: Boolean): Boolean = // CarLink
+        CarPlayBackgroundSession.snapshot()?.controller?.sendKnob(state, momentary) == true
+
     /** CarLink: an explicit play press (not the toggle) on the running session; false without one. */
     fun pressPlay(): Boolean = CarPlayBackgroundSession.snapshot()?.controller
         ?.sendMediaButton(com.shilapi.xcertplay.airplay.CarPlayMediaButton.PLAY) == true

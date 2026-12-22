@@ -44,7 +44,7 @@ object ProjectionVisibility {
     private const val EXTRA_VISIBLE = "visible"
     private const val EXTRA_PID = "pid"
     /** ":aa" → main: the driver pressed the learned "CarLink controls" wheel button over Android Auto. */
-    const val ACTION_CONTROLS_KEY = "com.carlink.app.action.SWITCHER_CONTROLS_KEY"
+    const val ACTION_CONTROLS_KEY = com.carlink.core.settings.WheelKeys.CONTROLS_KEY_ACTION
 
     private val _front = MutableStateFlow(FrontState())
     val front: StateFlow<FrontState> = _front.asStateFlow()
