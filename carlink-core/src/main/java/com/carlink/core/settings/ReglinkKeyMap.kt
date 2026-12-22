@@ -7,7 +7,7 @@ package com.carlink.core.settings
  * events, so they need their own table next to [WheelKeys].
  *
  * Null in [UnifiedSettings.reglinkKeys] means [defaults] (the built-in mapping). Once the driver
- * edits the Reglink buttons screen the whole map is stored, so an action absent from it is
+ * edits the Reglink buttons tab the whole map is stored, so an action absent from it is
  * deliberately left to the stereo. Any code the key service reports can be assigned, including
  * volume, Mode and the stereo's own keys: CarLink then consumes that press for the assigned
  * action. Pure, so it is unit tested.

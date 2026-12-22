@@ -5,8 +5,9 @@ Reglink stereos (the MTK6580 `CMENZX80-U1`, and other units running the same
 events. They send proprietary Reglink key codes inside `com.reglink.services`, which dispatches
 them to registered key clients. CarLink registers as one while a projection session runs and turns
 each code the driver has mapped to an action into the standard keys CarPlay and Android Auto
-already handle. The mapping is the driver's (Settings › Car › Reglink buttons, see
-[Changing the mapping](#changing-the-mapping)); the built-in defaults are the projection keys below.
+already handle. The mapping is the driver's (Settings › Car › Steering-wheel buttons, Reglink
+buttons tab, see [Changing the mapping](#changing-the-mapping)); the built-in defaults are the
+projection keys below.
 
 The OTA image this was researched from is `CMENZX80-U1_R8010_S2.02` (Android 8.1, MT6580,
 `k80_bsp`). The decompiled sources used for the analysis were not committed.
@@ -82,9 +83,13 @@ unhandled, so the Reglink head unit keeps its own behavior, including the stock 
 
 ## Changing the mapping
 
-Settings › Car › Reglink buttons appears only on Reglink head units. It lists every action with
-its current Reglink code, a **Learn** button, **Leave to the stereo** inside the Learn panel, and
-**Restore defaults** at the bottom.
+On a Reglink head unit Settings › Car › Steering-wheel buttons opens one sheet with two tabs;
+other head units see the same sheet without tabs. The **Reglink buttons** tab (the default on
+Reglink) lists every action with its current Reglink code, a **Learn** button, **Leave to the
+stereo** inside the Learn panel, and **Restore defaults** at the bottom. The **Android keys** tab is
+the ordinary steering-wheel sheet: the Android key-event map of a rotary knob, a USB or Bluetooth
+remote or a stereo's key broadcasts (`UnifiedSettings.wheelKeys`). Reglink's own codes never arrive
+as Android key events, so its buttons are mapped on the Reglink buttons tab.
 
 - **Learn** binds `com.reglink.services` itself as a short-lived key client, so it works with no
   projection session. The first button pressed (steering wheel or panel) becomes that action's
@@ -266,7 +271,8 @@ physical ADC/CAN learning; that is Settings › Car › Steering-wheel buttons o
 ## Files
 
 * `carlink-core/.../connection/ReglinkHeadUnit.kt` — binder client, key routing
-* `carlink-core/.../connection/ReglinkKeys.kt` — the code-to-action table (unit tested)
+* `carlink-core/.../connection/ReglinkKeys.kt` — code → `WheelAction` resolution (unit tested)
+* `carlink-core/.../connection/ReglinkKeyLearning.kt` — the short-lived Learn listener
 * `carlink-core/.../connection/ReglinkCanKeys.kt` — raw `0x12` voice/phone/volume bytes (unit tested)
 * `carlink-core/.../connection/ReglinkVolumeHold.kt` — a held volume key's state (unit tested)
 * `carlink-core/.../connection/ReglinkDisplay.kt` — Raise Mazda red-display binding and ticker
@@ -281,10 +287,12 @@ physical ADC/CAN learning; that is Settings › Car › Steering-wheel buttons o
 
 Static analysis only; the adapter has not been tested on this Reglink unit. A normal app's bind to
 the exported system service should work, but if the firmware's SELinux policy refuses it, the same
-component works when CarLink is installed as a system/privileged app. Next/Previous holds seek and
-the voice button's tap/hold/double press opens home/Siri/now playing; the phone key opens recents or
-answers; volume, power and the navigation keys stay with the stereo. The volume repeat's speed and
-the recents deep link both need one on-car check. The red display's write path (a second CANBox
+component works when CarLink is installed as a system/privileged app. Next/Previous holds seek, the
+voice button is a plain single press (Siri or the Assistant), the phone key opens recents or
+answers, and volume, power and the Mode key stay with the stereo by default; buttons mapped in
+Settings › Car › Steering-wheel buttons (Reglink buttons tab) can be any action. Learning with no
+projection session, the volume repeat's speed and the recents deep link all need one on-car
+check. The red display's write path (a second CANBox
 binder without a CANBox callback registration), the 300 ms scroll cadence with its 1200 ms start
 hold, the
 `Connected with …` banner, the active-call split and the AA metadata broadcast all need an on-car

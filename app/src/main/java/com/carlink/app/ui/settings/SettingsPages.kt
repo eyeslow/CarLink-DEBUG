@@ -279,18 +279,20 @@ private fun LazyListScope.carPage(ui: SettingsUi, actions: SettingsActions, open
                 { openSheet(SheetKey.of(EssentialSheet.CAR_BRAND)) },
                 description = stringResource(R.string.carlink_settings_car_brand_detail) + "\n" + detectedCarLabel(ui.detectedBrand))
             GroupDivider()
-            val learned = u.wheelKeys.size
-            ChoiceRow(stringResource(R.string.carlink_wheel_keys),
-                if (learned == 0) stringResource(R.string.carlink_settings_not_set)
-                else pluralStringResource(R.plurals.carlink_wheel_keys_value, learned, learned),
-                { openSheet(SheetKey.of(EssentialSheet.WHEEL_KEYS)) }, description = stringResource(R.string.carlink_wheel_keys_detail))
             if (ui.isReglink) {
-                GroupDivider()
+                // One row: the sheet's Reglink buttons tab is the head unit's own buttons; the
+                // Android keys tab keeps other key sources (a knob, a remote) learnable too.
                 val mapped = ReglinkKeyMap.effective(u.reglinkKeys).size
-                ChoiceRow(stringResource(R.string.carlink_reglink_keys),
+                ChoiceRow(stringResource(R.string.carlink_wheel_keys),
                     pluralStringResource(R.plurals.carlink_reglink_keys_value, mapped, mapped),
-                    { openSheet(SheetKey.of(EssentialSheet.REGLINK_KEYS)) },
+                    { openSheet(SheetKey.of(EssentialSheet.WHEEL_KEYS)) },
                     description = stringResource(R.string.carlink_reglink_keys_detail))
+            } else {
+                val learned = u.wheelKeys.size
+                ChoiceRow(stringResource(R.string.carlink_wheel_keys),
+                    if (learned == 0) stringResource(R.string.carlink_settings_not_set)
+                    else pluralStringResource(R.plurals.carlink_wheel_keys_value, learned, learned),
+                    { openSheet(SheetKey.of(EssentialSheet.WHEEL_KEYS)) }, description = stringResource(R.string.carlink_wheel_keys_detail))
             }
         }
     }

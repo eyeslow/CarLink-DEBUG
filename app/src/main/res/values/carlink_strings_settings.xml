@@ -305,6 +305,8 @@
         <item quantity="other">%d set</item>
     </plurals>
     <string name="carlink_wheel_keys_sheet_body">Tap Learn, then press the button on the steering wheel. Buttons the stereo keeps for itself never reach CarLink and cannot be learned.</string>
+
+<string name="carlink_wheel_keys_android_body_reglink">For buttons that arrive as Android key events, such as a rotary knob or a USB or Bluetooth remote. Reglink\'s own steering-wheel and panel buttons are on the Reglink buttons tab.</string>
     <string name="carlink_wheel_action_voice">Voice assistant</string>
     <string name="carlink_wheel_action_voice_detail">Siri or Google Assistant</string>
     <string name="carlink_wheel_action_answer">Answer call</string>
@@ -341,7 +343,9 @@
     <string name="carlink_wheel_key_waiting_note">Volume and Home buttons cannot be used. Back cancels, except when learning Back.</string>
     <string name="carlink_wheel_key_timed_out">No button arrived. The stereo may keep that one for itself.</string>
     <string name="carlink_wheel_key_cancel">Cancel</string>
-    <string name="carlink_reglink_keys">Reglink buttons</string>
+    <string name="carlink_wheel_keys_tab_reglink">Reglink buttons</string>
+
+<string name="carlink_wheel_keys_tab_android">Android keys</string>
     <string name="carlink_reglink_keys_detail">Choose what each steering-wheel and panel button does in CarPlay and Android Auto</string>
     <plurals name="carlink_reglink_keys_value">
         <item quantity="one">%d button mapped</item>

@@ -33,7 +33,8 @@ import com.shilapi.xcertplay.airplay.CarPlayMediaButton
  * clients; the stock CarPlay/AA glue in `reglink3rdsdkhost` is one such client.
  *
  * [ReglinkHeadUnit] registers as one only while CarLink has a projection session and acts on each
- * code the driver has mapped to a [WheelAction] ([ReglinkKeyMap], Settings › Car › Reglink buttons).
+ * code the driver has mapped to a [WheelAction] ([ReglinkKeyMap], Settings › Car › Steering-wheel
+ * buttons, Reglink buttons tab).
  * Codes absent from the map return false, so the head unit keeps its normal behaviour. Next/Previous
  * long press seeks; volume stays with the stereo and is repeated while held unless the driver mapped
  * those codes to something else. The mapping is read at session start, so a change applies from the

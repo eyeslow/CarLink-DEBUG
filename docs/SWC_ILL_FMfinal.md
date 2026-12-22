@@ -2,8 +2,9 @@
 
 This branch adds working steering-wheel controls and the red dot-matrix display for Reglink
 stereos, and the CarPlay/Android Auto hooks those features need. On `ReglinkCustomSWC` (based on
-this branch) the Reglink button mapping is the driver's own: Settings › Car › Reglink buttons lets
-any steering-wheel or panel button be learned for any action (see [REGLINK_SWC.md](REGLINK_SWC.md)).
+this branch) the Reglink button mapping is the driver's own: Settings › Car › Steering-wheel
+buttons (Reglink buttons tab) lets any steering-wheel or panel button be learned for any action (see
+[REGLINK_SWC.md](REGLINK_SWC.md)).
 Other head units keep their existing behaviour; every new path is gated to the Reglink unit or to a
 running projection session.
 
@@ -19,10 +20,12 @@ and audio policy.
 
 ## Steering-wheel controls
 
-The mapping is configurable (Settings › Car › Reglink buttons): one row per action, Learn (binds
-the Reglink key service itself, so no session is needed), Leave to the stereo and Restore defaults.
-The default assignment is the table's code column; Learn works for any code the key service
-reports, including volume and Mode. Changes apply from the next connection.
+The mapping is configurable (Settings › Car › Steering-wheel buttons, Reglink buttons tab): one row
+per action, Learn (binds the Reglink key service itself, so no session is needed), Leave to the
+stereo and Restore defaults. The Android keys tab next to it keeps the ordinary Android key-event
+mapping (a rotary knob, a remote) available on Reglink head units. The default assignment is the
+table's code column; Learn works for any code the key service reports, including volume and Mode.
+Changes apply from the next connection.
 
 | Action (default code) | CarPlay | Android Auto |
 |---|---|---|
@@ -36,7 +39,7 @@ reports, including volume and Mode. Changes apply from the next connection.
 | CarLink controls | Opens/closes CarLink's floating panel (single press) | Same |
 
 By default Mode (code 18) is not intercepted, so the Reglink head unit handles Mode itself again,
-including the stock mute on a hold. It can be assigned an action in the Reglink buttons screen;
+including the stock mute on a hold. It can be assigned an action in the Reglink buttons tab;
 once mapped, CarLink consumes it.
 
 The raw Raise Mazda frames use data type `0x12`:

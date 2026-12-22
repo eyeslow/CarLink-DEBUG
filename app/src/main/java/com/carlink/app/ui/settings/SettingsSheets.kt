@@ -207,14 +207,15 @@ internal fun SettingsSheetHost(key: String?, ui: SettingsUi, actions: SettingsAc
                 nextConnection = true)
             CarBrandPicker(ui.carBrand, ui.detectedBrand, onSelect = { actions.setCarBrand(it); onDismiss() })
         }
-        EssentialSheet.WHEEL_KEYS -> WheelKeysSheet(u.wheelKeys, onChange = { keys -> actions.update { it.copy(wheelKeys = keys) } },
-            onDismiss = onDismiss)
-        EssentialSheet.REGLINK_KEYS -> ReglinkKeysSheet(
-            keys = ReglinkKeyMap.effective(u.reglinkKeys),
-            isDefault = u.reglinkKeys == null,
-            onChange = { keys -> actions.update { it.copy(reglinkKeys = keys) } },
-            onReset = { actions.update { it.copy(reglinkKeys = null) } },
-            onDismiss = onDismiss)
+        EssentialSheet.WHEEL_KEYS -> WheelKeysSheet(
+            keys = u.wheelKeys,
+            onChange = { keys -> actions.update { it.copy(wheelKeys = keys) } },
+            onDismiss = onDismiss,
+            reglink = if (ui.isReglink) ReglinkKeySettings(
+                keys = ReglinkKeyMap.effective(u.reglinkKeys),
+                isDefault = u.reglinkKeys == null,
+                onChange = { keys -> actions.update { it.copy(reglinkKeys = keys) } },
+                onReset = { actions.update { it.copy(reglinkKeys = null) } }) else null)
     }
 }
 

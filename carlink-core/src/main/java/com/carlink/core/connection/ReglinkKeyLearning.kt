@@ -14,7 +14,7 @@ import java.io.Closeable
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Settings › Car › Reglink buttons: binds the Reglink key service for the Learn panel and
+ * Settings › Car › Steering-wheel buttons, Reglink buttons tab: binds the Reglink key service for the Learn panel and
  * captures the first button pressed as its Reglink key code. It works with no projection session
  * running, because it is its own short-lived key client.
  *
