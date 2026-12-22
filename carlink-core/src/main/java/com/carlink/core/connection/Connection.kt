@@ -52,8 +52,15 @@ object Connection {
                         if (intent.getIntExtra(android.bluetooth.BluetoothAdapter.EXTRA_STATE, -1) == android.bluetooth.BluetoothAdapter.STATE_TURNING_OFF)
                             sessions.releaseKeptGroup("Bluetooth off")
                     android.net.wifi.WifiManager.WIFI_STATE_CHANGED_ACTION ->
-                        if (intent.getIntExtra(android.net.wifi.WifiManager.EXTRA_WIFI_STATE, -1) == android.net.wifi.WifiManager.WIFI_STATE_DISABLING)
-                            sessions.releaseKeptGroup("Wi-Fi off")
+                        when (intent.getIntExtra(android.net.wifi.WifiManager.EXTRA_WIFI_STATE, -1)) {
+                            android.net.wifi.WifiManager.WIFI_STATE_DISABLING, android.net.wifi.WifiManager.WIFI_STATE_DISABLED -> {
+                                sessions.releaseKeptGroup("Wi-Fi off")
+                                // A wireless session waits for Wi-Fi instead of failing (stereos turn it off at ACC off, #167).
+                                sessions.onWifiOff()
+                            }
+                            // A session held for Wi-Fi starts again; any other blocked start checks again at once.
+                            android.net.wifi.WifiManager.WIFI_STATE_ENABLED -> sessions.onWifiOn()
+                        }
                     android.bluetooth.BluetoothDevice.ACTION_ACL_DISCONNECTED ->
                         androidx.core.content.IntentCompat.getParcelableExtra(intent, android.bluetooth.BluetoothDevice.EXTRA_DEVICE, android.bluetooth.BluetoothDevice::class.java)
                             ?.address?.let { sessions.releaseKeptGroup("phone Bluetooth disconnected", it) }
@@ -64,8 +71,6 @@ object Connection {
                             ?.let(androidx.core.location.LocationManagerCompat::isLocationEnabled) == true
                     android.bluetooth.BluetoothAdapter.ACTION_STATE_CHANGED ->
                         intent.getIntExtra(android.bluetooth.BluetoothAdapter.EXTRA_STATE, -1) == android.bluetooth.BluetoothAdapter.STATE_ON
-                    android.net.wifi.WifiManager.WIFI_STATE_CHANGED_ACTION ->
-                        intent.getIntExtra(android.net.wifi.WifiManager.EXTRA_WIFI_STATE, -1) == android.net.wifi.WifiManager.WIFI_STATE_ENABLED
                     else -> false
                 }
                 if (turnedOn) sessions.onSettingsChanged()
@@ -266,7 +271,8 @@ object Connection {
     private fun applySession(app: Context, plan: SessionPlan) {
         val started = android.os.SystemClock.uptimeMillis()
         try {
-            writeSession(app, plan)
+            // Never alongside an Advanced edit or the Automatic→Custom seed (#126).
+            EngineWrites.exclusive { writeSession(app, plan) }
         } catch (e: Exception) {
             // The engine keeps whatever the last successful write gave it, which may be another arm.
             com.carlink.core.diagnostics.EventLog.add(Perf.TAG,
@@ -319,6 +325,10 @@ object Connection {
                 val fineLocation = app.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
                 CarPlaySettingsPolicy.apply(app, CarPlaySettingsPolicy.map(settings, plan.path, profile, fineLocation,
                     brandName = CarLinkCore.config.accessoryName, picture = picture, audioStreams = QzdHeadUnit.audioStreams(app),
+                    decoder = presetDecoder(app, settings),
+                    customPicture = if (settings.picture == com.carlink.core.settings.Picture.CUSTOM) {
+                        CustomPictureSeed.storedCarPlay(app)
+                    } else null,
                     reglinkLongPressSeek = CarLinkCore.isReglink(app)))
             }
             Engine.ANDROID_AUTO -> {
@@ -337,6 +347,28 @@ object Connection {
                 AaSessionSettings.apply(app, values)
             }
         }
+    }
+
+    /** This device's decoders for a Picture preset or Custom, which are cut to what they carry ([PicturePolicy.fitCarPlay], #126). */
+    private fun presetDecoder(app: Context, settings: UnifiedSettings): DeviceCapabilities? = when (settings.picture) {
+        com.carlink.core.settings.Picture.AUTOMATIC -> null
+        else -> runCatching { DeviceCapabilities.read(app) }.getOrNull()
+    }
+
+    /**
+     * An Advanced picture edit is turning Automatic into Custom: stores Automatic's current choice for
+     * this device in both engines first, so Custom starts from what worked, not from values an older
+     * preset left (#126). Call off the main thread, before the edit is written.
+     */
+    fun keepAutomaticPicture(app: Context) {
+        val settings = UnifiedSettingsStore(app).load().copy(picture = com.carlink.core.settings.Picture.AUTOMATIC)
+        val values = CustomPictureSeed.values(automaticPicture(app, settings), CarPlayHevcMemory(app).failed)
+        CustomPictureSeed.write(app, values)
+        com.carlink.core.diagnostics.EventLog.add("CarLink", "Picture custom: starts from Automatic's " +
+            "CarPlay ${values.carPlayScalePercent}% ${values.carPlayFps} fps" +
+            (values.carPlayHevc?.let { if (it) " HEVC" else " H.264" } ?: "") +
+            (if (values.carPlayDirectVideo == true) " direct video output" else "") +
+            ", Android Auto ${values.androidAuto}")
     }
 
     /** Automatic picture from this device's decoders ([PicturePolicy]); probed once, on the session worker. */

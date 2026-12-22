@@ -132,6 +132,7 @@ import com.carlink.core.core.Transport
 import com.carlink.core.detect.HostFacts
 import com.carlink.core.detect.KnownPhones
 import com.carlink.core.detect.PairedPhone
+import com.carlink.core.detect.PhonesRepository
 import com.carlink.core.settings.CarBrand
 import com.carlink.core.settings.InterfaceSize
 import kotlinx.coroutines.Dispatchers
@@ -364,7 +365,7 @@ fun SetupScreen(vm: CarLinkViewModel, start: SetupStep, onExit: () -> Unit) {
         knownPhones = home.phones.filter { it.kind != PhoneKind.UNKNOWN }.take(3),
         cable = cable,
         wirelessUnavailable = wirelessUnavailable,
-        interfaceSize = unified.interfaceSize,
+        interfaceSize = unified.sizeOf(home.link.engine ?: Engine.CARPLAY),
         otherApps = otherApps?.apps.orEmpty(),
         deviceType = device,
         phoneKind = phoneKind?.let { PhoneKind.valueOf(it) },
@@ -427,7 +428,7 @@ private fun sessionOf(ui: SetupUi): LinkState? {
     if (link.stage == LinkStage.IDLE) return null
     return when {
         ui.cable -> link.takeIf { it.transport == Transport.USB }
-        ui.phone != null -> link.takeIf { it.transport == Transport.WIRELESS && it.phoneName == ui.phone.name }
+        ui.phone != null -> link.takeIf { it.transport == Transport.WIRELESS && PhonesRepository.isSessionPhone(ui.phone, it) }
         else -> null
     }
 }

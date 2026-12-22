@@ -18,6 +18,7 @@ import android.util.Log
 import android.view.ContextThemeWrapper
 import android.view.Display
 import android.view.KeyEvent
+import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
 import androidx.compose.foundation.layout.padding
@@ -143,7 +144,10 @@ object SwitcherController {
         ProjectionVisibility.installInMainProcess(application)
         scope.launch {
             ProjectionVisibility.front.collect { state ->
+                val projectionChanged = state.projections.isEmpty() != front.projections.isEmpty()
                 front = state
+                // Over a projection the hidden bars stop counting (and count again over CarLink's screens).
+                if (projectionChanged && button != null) relayout()
                 // Any CarLink or projection activity means a session can exist; only then is the
                 // session layer touched (creating it early would change its start-up behaviour).
                 if (state.projections.isNotEmpty() || state.carLinkScreenInFront) observeSession()
@@ -254,6 +258,7 @@ object SwitcherController {
         }
         button = view
         anchor = spot
+        watchBars(view)
         wake()
     }
 
@@ -363,9 +368,9 @@ object SwitcherController {
             reconnecting = active != null && active.phase != SessionState.Phase.Connected && active.request == connectedRequest,
             otherPhones = candidates(),
             usbKinds = com.carlink.app.ui.premium.usbPhoneKinds(app),
-            interfaceSize = settings.interfaceSize,
+            interfaceSize = settings.sizeOf(engine),
             sizesThatGrow = sizesThatGrow(engine),
-            sizePercent = sizePercent(engine, settings.interfaceSize, settings.customSizePercent),
+            sizePercent = sizePercent(engine, settings.sizeOf(engine), settings.customSizePercent),
             sizeRange = if (engine == Engine.CARPLAY) CarPlaySettingsPolicy.CUSTOM_PERCENT_RANGE else AaSessionSettings.CUSTOM_PERCENT_RANGE,
             sizePending = sizePending,
             dimmer = ScreenDimmer.level,
@@ -420,7 +425,7 @@ object SwitcherController {
             is SessionState.Failed -> s.request
             else -> return emptyList()
         }
-        return switchCandidates(allPhones, request.phoneAddress, request.phoneName)
+        return switchCandidates(allPhones, request.phoneAddress, request.phoneName, request.engine)
     }
 
     /** The session moved on (a reconnect, a failure, a new phone in the list): the open panel follows it. */
@@ -492,10 +497,10 @@ object SwitcherController {
         }
 
         override fun setInterfaceSize(size: InterfaceSize) {
+            val engine = panelUi?.engineOrNull() ?: return
             val store = UnifiedSettingsStore(app)
             val settings = store.load()
-            store.save(settings.copy(interfaceSize = size))
-            val engine = panelUi?.engineOrNull() ?: return
+            store.save(settings.withSize(engine, size)) // each engine keeps its own size
             panelUi = panelUi?.copy(interfaceSize = size, sizePercent = sizePercent(engine, size, settings.customSizePercent))
             // The size is agreed when the session starts. A session that can take it live (Android Auto
             // on a turning screen; CarPlay up to the width it started with) switches now; otherwise the
@@ -513,16 +518,18 @@ object SwitcherController {
             val store = UnifiedSettingsStore(app)
             val settings = store.load()
             val carPlay = engine == Engine.CARPLAY
-            // The same Custom size Settings uses (DiPlay's width; Android Auto's percent with Automatic DPI), and
-            // the matching size for the other engine, so Custom looks alike on both.
-            val widthMm = if (carPlay) CarPlaySettingsPolicy.widthForPercent(percent) else AaSessionSettings.carPlayWidthForPercent(percent)
-            val aaPercent = if (carPlay) AaSessionSettings.percentForCarPlayWidth(widthMm) else percent
-            AirPlayPersistence.saveWidthPhysicalMm(app, widthMm)
-            store.save(settings.copy(interfaceSize = InterfaceSize.CUSTOM, customSizePercent = aaPercent))
-            if (!carPlay) com.carlink.core.engine.AndroidAutoSettings.write(app, android.os.Bundle().apply { putInt("dpi-pixel-density", 0) })
+            // The same Custom size Settings uses: DiPlay's width, or Android Auto's percent with Automatic DPI.
+            val widthMm = CarPlaySettingsPolicy.widthForPercent(percent)
+            if (carPlay) {
+                AirPlayPersistence.saveWidthPhysicalMm(app, widthMm)
+                store.save(settings.withSize(engine, InterfaceSize.CUSTOM))
+            } else {
+                store.save(settings.withSize(engine, InterfaceSize.CUSTOM).copy(customSizePercent = percent))
+                com.carlink.core.engine.AndroidAutoSettings.write(app, android.os.Bundle().apply { putInt("dpi-pixel-density", 0) })
+            }
             panelUi = panelUi?.copy(interfaceSize = InterfaceSize.CUSTOM, sizePercent = percent)
             if (carPlay) applied(CarPlayHostIntegration.setInterfaceSizeLive(widthMm))
-            else AaLiveSize.request(app, aaPercent, ::applied)
+            else AaLiveSize.request(app, percent, ::applied)
         }
 
         override fun reconnectForSize() {
@@ -653,21 +660,63 @@ object SwitcherController {
         return if (profile() == UiProfile.CAR) shortSidePx / 810f * scale else app.resources.displayMetrics.density * scale
     }
 
-    @Suppress("DEPRECATION")
+    /**
+     * The screen's size and what the button keeps clear of, in pixels. Over a projection that hides
+     * the system bars, the hidden bars no longer count, so the button reaches the top edge (#130).
+     */
     private fun screen(): Triple<Int, Int, SafeInsets> {
+        val (width, height, bars) = screenBars()
+        lastBarsShown = bars.statusBarShown to bars.navigationBarShown
+        return Triple(width, height, bars.keepClear(projectionInFront = front.projections.isNotEmpty()))
+    }
+
+    @Suppress("DEPRECATION")
+    private fun screenBars(): Triple<Int, Int, ScreenBars> {
         if (Build.VERSION.SDK_INT >= 30) {
             // A window context's current metrics are the area its overlay windows get: the display.
             val metrics = windowManager.currentWindowMetrics
-            val bars = metrics.windowInsets.getInsetsIgnoringVisibility(
-                WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-            return Triple(metrics.bounds.width(), metrics.bounds.height(),
-                SafeInsets(bars.left, bars.top, bars.right, bars.bottom))
+            val all = metrics.windowInsets
+            fun of(type: Int) = all.getInsetsIgnoringVisibility(type).let { SafeInsets(it.left, it.top, it.right, it.bottom) }
+            // The button's own window hears every change of the bars; before it exists, the display's state.
+            val shown = button?.rootWindowInsets ?: all
+            return Triple(metrics.bounds.width(), metrics.bounds.height(), ScreenBars(
+                statusBar = of(WindowInsets.Type.statusBars() or WindowInsets.Type.captionBar()),
+                navigationBar = of(WindowInsets.Type.navigationBars()),
+                cutout = of(WindowInsets.Type.displayCutout()),
+                statusBarShown = shown.isVisible(WindowInsets.Type.statusBars()),
+                navigationBarShown = shown.isVisible(WindowInsets.Type.navigationBars())))
         }
         val real = DisplayMetrics().also { windowManager.defaultDisplay.getRealMetrics(it) }
         fun dimen(name: String) = app.resources.getIdentifier(name, "dimen", "android")
             .takeIf { it != 0 }?.let { app.resources.getDimensionPixelSize(it) } ?: 0
-        return Triple(real.widthPixels, real.heightPixels,
-            SafeInsets(top = dimen("status_bar_height"), bottom = dimen("navigation_bar_height")))
+        // The system UI flags the app in front asked for, as every window sees them.
+        val flags = button?.windowSystemUiVisibility ?: 0
+        return Triple(real.widthPixels, real.heightPixels, ScreenBars(
+            statusBar = SafeInsets(top = dimen("status_bar_height")),
+            navigationBar = SafeInsets(bottom = dimen("navigation_bar_height")),
+            statusBarShown = flags and View.SYSTEM_UI_FLAG_FULLSCREEN == 0,
+            navigationBarShown = flags and View.SYSTEM_UI_FLAG_HIDE_NAVIGATION == 0))
+    }
+
+    /** Which bars the last geometry counted as shown; a change moves the button to its spot in the new free area. */
+    private var lastBarsShown: Pair<Boolean, Boolean>? = null
+
+    /** Moves the button when a bar comes or goes (the projection hides them a moment after it is in front). */
+    @Suppress("DEPRECATION")
+    private fun watchBars(view: View) {
+        fun check(shown: Pair<Boolean, Boolean>) {
+            if (shown != lastBarsShown) main.post { if (button === view) relayout() }
+        }
+        if (Build.VERSION.SDK_INT >= 30) {
+            view.setOnApplyWindowInsetsListener { v, insets ->
+                check(insets.isVisible(WindowInsets.Type.statusBars()) to insets.isVisible(WindowInsets.Type.navigationBars()))
+                v.onApplyWindowInsets(insets)
+            }
+        } else {
+            view.setOnSystemUiVisibilityChangeListener { flags ->
+                check((flags and View.SYSTEM_UI_FLAG_FULLSCREEN == 0) to (flags and View.SYSTEM_UI_FLAG_HIDE_NAVIGATION == 0))
+            }
+        }
     }
 
     /** The stored spot for the running engine in this orientation, or the passenger-side default. */

@@ -92,6 +92,13 @@ and add its name and password once (**Add password** on Home), or plug your phon
 **"The wireless link was too weak".** Keep the phone close to the screen and try again, or use a
 cable.
 
+**Wireless CarPlay freezes or stutters for a moment every couple of minutes.** On stereos with
+Google Play services, the Google Location Accuracy setting makes the stereo scan for Wi-Fi
+networks about every 2 minutes, even with nothing to join. On a stereo with one Wi-Fi radio, each
+scan interrupts the wireless link for a moment. On the stereo, open Android's Settings › Location ›
+Location services › **Google Location Accuracy** and turn it off. Location itself stays on, which
+wireless connections need (found by thehijacker, #97).
+
 **The phone has no internet during wireless Android Auto.** Expected: the phone joins the
 screen's Wi-Fi link, which has no internet, so its apps use mobile data. Allow Android Auto to use
 mobile data on the phone.
@@ -199,7 +206,7 @@ app on the phone, fixed by Google in Android Auto 17.4
 ([arenaev.com](https://www.arenaev.com/two_frustrating_android_auto_bugs_are_now_been_fixed-news-6171.php)):
 update Android Auto from the Play Store on the phone.
 
-**Android Auto shows no media controls, only a narrow left rail.** Android Auto draws that reduced layout when the screen gives it less than about 450 dp of height. With **Interface size** on Medium (or Advanced **Pixel density (DPI)** on Automatic) CarLink lowers the DPI to keep the full layout; a DPI you set yourself (or Small or Large) is sent as is, so pick Medium or a lower DPI.
+**Android Auto shows no media controls, only a narrow left rail.** Android Auto draws that reduced layout when the screen gives it less than about 450 dp of height. With **Android Auto size** on Medium (or Advanced **Pixel density (DPI)** on Automatic) CarLink lowers the DPI to keep the full layout; a DPI you set yourself (or Small or Large) is sent as is, so pick Medium or a lower DPI.
 
 **Black screen after the reverse or 360 camera closes.** It should not happen: while the camera
 covers the projection, Android Auto and CarPlay keep their video decoders, and where the picture's

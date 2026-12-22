@@ -25,7 +25,15 @@ fun SessionState.toLinkState(directVideoOutput: Boolean = true): LinkState = whe
     is SessionState.Active -> activeLinkState().copy(notice = linkNotice(directVideoOutput), path = path,
         stepMillis = stageMillis.mapKeys { stepOf(it.key) },
         connectedAt = connectedAt.takeIf { phase == SessionState.Phase.Connected })
-}
+}.copy(phoneAddress = requestedAddress)
+
+private val SessionState.requestedAddress: String?
+    get() = when (this) {
+        SessionState.Idle -> null
+        is SessionState.Blocked -> request.phoneAddress
+        is SessionState.Failed -> request.phoneAddress
+        is SessionState.Active -> request.phoneAddress
+    }
 
 private fun SessionState.Active.activeLinkState(): LinkState = when (val p = phase) {
     SessionState.Phase.Starting -> LinkState(LinkStage.WAITING, request.engine, request.shownTransport, request.phoneName, 1, STEPS,
@@ -136,6 +144,7 @@ fun FailureReason.toLinkProblem(): LinkProblem = when (this) {
     FailureReason.PHONE_REFUSED_WIFI -> LinkProblem.PHONE_REFUSED_WIFI
     FailureReason.PHONE_NEVER_REACHED_CAR -> LinkProblem.PHONE_NEVER_REACHED_CAR
     FailureReason.LINK_TOO_WEAK -> LinkProblem.LINK_TOO_WEAK
+    FailureReason.PICTURE_DECODER -> LinkProblem.PICTURE_DECODER
     FailureReason.WIFI_SETUP_FAILED -> LinkProblem.CAR_WIFI_SETUP_FAILED
     FailureReason.BLUETOOTH -> LinkProblem.BLUETOOTH
     FailureReason.EXTERNAL_BLUETOOTH -> LinkProblem.EXTERNAL_BLUETOOTH

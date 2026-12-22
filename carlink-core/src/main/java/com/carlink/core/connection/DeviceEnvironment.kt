@@ -72,6 +72,11 @@ class DeviceEnvironment(
         }, "carlink-stereo-recheck").apply { isDaemon = true }.start()
     }
 
+    override fun watchNetworks(changed: () -> Unit): () -> Unit = NetworkArrival.watch(app, changed)
+
+    override fun needsWifiClient(request: SessionRequest, path: WirelessPath?): Boolean =
+        DevicePreflight.needsWifiClient(request, path, unified.load().sameWifiWired)
+
     override fun preflight(request: SessionRequest, path: WirelessPath?): List<Problem> {
         val settings = unified.load()
         val wifi = WifiEnvironmentReader.read(app, settings)
@@ -151,7 +156,8 @@ class DeviceEnvironment(
 
     /** The iPhone the stereo's module reported for the last CarPlay link (address, name). */
     override fun modulePhone(engine: Engine): Pair<String, String?>? =
-        if (engine == Engine.CARPLAY) com.shilapi.xcertplay.transport.ModuleIap2Route.lastPhone else null
+        if (engine == Engine.CARPLAY) com.shilapi.xcertplay.transport.ModuleIap2Route.lastPhone
+        else androidModulePhone(effectiveStereo(app), preferences.wirelessOnExternalBluetooth, com.carlink.core.detect.ModulePhone.current)
 
     override fun usbPhonePresent(engine: Engine): Boolean =
         app.getSystemService(UsbManager::class.java)?.deviceList?.values.orEmpty().any { device ->
@@ -284,7 +290,9 @@ class DeviceEnvironment(
          * Wireless CarPlay through the stereo's module (DiPlay's ModuleIap2Route), only with the
          * driver's opt-in: a ZLink-type daemon that answered the probe (verified only against an
          * emulated daemon, 2026-11-04; on EXTERNAL_UNKNOWN nothing listens on 3152, #24), or an FYT
-         * module's /dev/rf_serial (protocol read from FYT's own CarPlay, #11; not yet tried on a unit).
+         * module's /dev/rf_serial (protocol read from FYT's own CarPlay, #11; not yet tried on a unit), or
+         * a ZJ daemon's /dev/socket/zj_bt_socket, the raw pipe that already carries wireless Android
+         * Auto on such a unit (#97; CarPlay over it verified on that stereo, 2026-12-11).
          */
         fun moduleCarPlay(stereo: StereoBluetooth, moduleOn: Boolean): Boolean = moduleCarPlayKind(stereo, moduleOn) != null
 
@@ -292,6 +300,7 @@ class DeviceEnvironment(
             !moduleOn -> null
             stereo == StereoBluetooth.ZLINK_DAEMON -> ModuleIap2Route.Kind.ZBT_DAEMON
             stereo == StereoBluetooth.FYT_MODULE -> ModuleIap2Route.Kind.FYT_RF_SERIAL
+            stereo == StereoBluetooth.ZJ_SOCKET -> ModuleIap2Route.Kind.ZJ_SOCKET
             else -> null
         }
 
@@ -308,6 +317,10 @@ class DeviceEnvironment(
             stereo == StereoBluetooth.FYT_MODULE -> ExternalBtTransportPolicy.Route.BLINK
             else -> null
         }
+
+        /** [phone], only where the module carries Bluetooth: elsewhere it can't be connected again without an address (#97). */
+        fun androidModulePhone(stereo: StereoBluetooth, moduleOn: Boolean, phone: Pair<String, String>?): Pair<String, String>? =
+            phone?.takeIf { moduleRoute(stereo, moduleOn) != null }
 
         /**
          * One line for the shared log and the issue report: Home's Bluetooth choice, both module

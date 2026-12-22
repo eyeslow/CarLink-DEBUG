@@ -1003,11 +1003,12 @@ open class CarPlayHostActivity : ComponentActivity() {
             nightSchedule,
         )
         gestureFingerCount = AirPlayPersistence.loadSettingsGestureFingers(this)
-        displayScalePercent = AirPlayPersistence.loadDisplayScalePercent(this)
+        displayScalePercent = CarPlayHostIntegration.sessionPicture?.scalePercent // CarLink: #126 session cut
+            ?: AirPlayPersistence.loadDisplayScalePercent(this)
         displayScaleTenths = CarPlayDisplayScale.sanitize((displayScalePercent + 5) / 10)
         // Size is now chosen only through CarPlaySize; ignore the canvas scale older builds stored.
         uiScalePercent = CarPlayUiScale.DEFAULT
-        hevcEnabled = AirPlayPersistence.loadHevcEnabled(this)
+        hevcEnabled = CarPlayHostIntegration.sessionPicture?.hevc ?: AirPlayPersistence.loadHevcEnabled(this) // CarLink
         hevcSoftwareDecoderEnabled =
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
                 AirPlayPersistence.loadHevcSoftwareDecoderEnabled(this)
@@ -1020,7 +1021,7 @@ open class CarPlayHostActivity : ComponentActivity() {
         manufacturer = AirPlayPersistence.loadManufacturer(this)
         model = AirPlayPersistence.loadModel(this)
         oemLabel = AirPlayPersistence.loadOemLabel(this)
-        fps = AirPlayPersistence.loadFps(this)
+        fps = CarPlayHostIntegration.sessionPicture?.fps ?: AirPlayPersistence.loadFps(this) // CarLink
         widthPhysicalMm = AirPlayPersistence.loadWidthPhysicalMm(this)
         physicalSizeBasis = AirPlayPersistence.loadPhysicalSizeBasis(this)
         AirPlayPersistence.loadMaximumDetectedDisplay(this).let { (width, height) ->
@@ -1302,7 +1303,8 @@ open class CarPlayHostActivity : ComponentActivity() {
         AppAppearanceRuntime.publishHost(this, darkMode)
         refreshAppAppearance()
         if (!menuOpen) {
-            displayScalePercent = AirPlayPersistence.loadDisplayScalePercent(this)
+            displayScalePercent = CarPlayHostIntegration.sessionPicture?.scalePercent // CarLink
+                ?: AirPlayPersistence.loadDisplayScalePercent(this)
             displayScaleTenths = CarPlayDisplayScale.sanitize((displayScalePercent + 5) / 10)
             updateResolutionMenu()
         }
@@ -3682,11 +3684,12 @@ open class CarPlayHostActivity : ComponentActivity() {
         AirPlayPersistence.saveAutoStartOnBoot(this, autoStartOnBoot)
         AirPlayPersistence.saveAdvancedAudioChannelMapping(this, advancedAudioChannelMapping)
         AirPlayPersistence.saveDisplayScaleTenths(this, displayScaleTenths)
-        AirPlayPersistence.saveDisplayScalePercent(this, displayScalePercent)
-        AirPlayPersistence.saveFps(this, fps)
+        val sessionCut = CarPlayHostIntegration.sessionPicture // CarLink: #126 a session cut is never saved as the driver's values
+        if (sessionCut?.scalePercent == null) AirPlayPersistence.saveDisplayScalePercent(this, displayScalePercent) // CarLink: #126
+        if (sessionCut?.fps == null) AirPlayPersistence.saveFps(this, fps) // CarLink: #126
         AirPlayPersistence.saveWidthPhysicalMm(this, widthPhysicalMm)
         AirPlayPersistence.savePhysicalSizeBasis(this, physicalSizeBasis)
-        AirPlayPersistence.saveHevcEnabled(this, hevcEnabled)
+        if (sessionCut?.hevc == null) AirPlayPersistence.saveHevcEnabled(this, hevcEnabled) // CarLink: #126
         AirPlayPersistence.saveHevcSoftwareDecoderEnabled(this, hevcSoftwareDecoderEnabled)
         AirPlayPersistence.saveManufacturer(this, manufacturer)
         AirPlayPersistence.saveModel(this, model)
@@ -5531,11 +5534,12 @@ open class CarPlayHostActivity : ComponentActivity() {
         )
     }
 
-    private fun createMediaEngine(sink: AndroidMediaSink): CarPlayMediaEngine =
+    private fun createMediaEngine(sink: AndroidMediaSink, wireless: Boolean): CarPlayMediaEngine = // CarLink: wireless
         CarPlayMediaEngine(
             sink = sink,
             microphoneEnabled = microphoneAvailable,
             audioCaptureDirectory = audioCaptureDirectory(),
+            resendLostMusic = wireless, // CarLink: #97
         )
 
     private fun createSessionListener(controllerGeneration: Int): AirPlaySessionListener =
@@ -5894,7 +5898,7 @@ open class CarPlayHostActivity : ComponentActivity() {
         sink = renderer
         currentSurface?.let(::attachSurface)
         MapMirrors.reapply()
-        val media = createMediaEngine(renderer)
+        val media = createMediaEngine(renderer, wireless = config.transport == CarPlayTransport.WIRELESS) // CarLink: wireless
         val pairings = AirPlayPersistence.loadPairings(this) { id, key ->
             AirPlayPersistence.savePairing(this, id, key)
         }

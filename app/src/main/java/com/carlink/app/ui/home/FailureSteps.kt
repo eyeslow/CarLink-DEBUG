@@ -52,7 +52,7 @@ internal fun failedStep(link: LinkState): Int? {
         LinkProblem.USB -> 0
         LinkProblem.PHONE_REFUSED_WIFI, LinkProblem.PHONE_NEVER_REACHED_CAR, LinkProblem.PHONE_DID_NOT_JOIN,
         LinkProblem.CAR_WIFI_SETUP_FAILED -> 2
-        LinkProblem.LINK_TOO_WEAK -> 3
+        LinkProblem.LINK_TOO_WEAK, LinkProblem.PICTURE_DECODER -> 3
         LinkProblem.CARPLAY_AUTH_MISSING, LinkProblem.CARPLAY_AUTH_FAILED, LinkProblem.WIFI_OFF, LinkProblem.LOCATION_OFF, LinkProblem.SAME_WIFI_DETAILS_MISSING,
         LinkProblem.SAME_WIFI_NOT_JOINED, LinkProblem.CAR_HOTSPOT_DETAILS_MISSING, LinkProblem.CAR_HOTSPOT_OFF,
         LinkProblem.PERMISSIONS, LinkProblem.OVERLAY, LinkProblem.VPN_CONSENT, LinkProblem.HEAD_UNIT_SERVER_OFF,
@@ -113,7 +113,7 @@ internal fun ForgetRepairDialog(phones: List<PairedPhone>, initial: PairedPhone?
 
 /** The phone a failure was about: the paired phone of that name, else Home's default one. */
 internal fun failedPhone(ui: HomeUi): PairedPhone? =
-    ui.home.phones.firstOrNull { it.name == ui.home.link.phoneName } ?: ui.home.defaultPhone
+    ui.home.phones.firstOrNull { com.carlink.core.detect.PhonesRepository.isSessionPhone(it, ui.home.link) } ?: ui.home.usualPhone
 
 /** A "Forget and re-pair" glass button that asks first. */
 @Composable

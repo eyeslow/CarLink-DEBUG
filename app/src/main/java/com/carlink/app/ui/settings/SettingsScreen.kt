@@ -82,11 +82,9 @@ import com.carlink.core.settings.Control
 import com.carlink.core.settings.EngineAccess
 import com.carlink.core.settings.InterfaceSize
 import com.carlink.core.settings.Overrides
-import com.carlink.core.settings.Picture
 import com.carlink.core.settings.SettingsCategory
 import com.carlink.core.settings.UnifiedSettings
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -110,8 +108,9 @@ fun SettingsScreen(vm: CarLinkViewModel, onBack: () -> Unit, navigate: (Route) -
     val engineValues = remember { mutableStateOf<Map<String, String>?>(null) }
 
     // Engine values are only needed while an Advanced view is open. Android Auto's come over IPC
-    // from ":aa", so read everything on a background dispatcher. Re-read after a Picture or
-    // Interface size change: the coordinator rewrites those engine values then.
+    // from ":aa", so read everything on a background dispatcher. A Picture or Interface size
+    // change writes no engine value here: Connection writes them right before the next session
+    // starts, so until then the rows show the values stored now; re-reading would show nothing new.
     var wantsEngineValues by remember { mutableStateOf(false) }
     // Root mode is offered where an `su` binary exists (a file check: running su would prompt);
     // a vendor projection app that takes the phone first is named with the way to turn it off.
@@ -126,9 +125,8 @@ fun SettingsScreen(vm: CarLinkViewModel, onBack: () -> Unit, navigate: (Route) -
             otherApps = runCatching { Checks.competingApps(context.applicationContext) }.getOrNull()
         }
     }
-    LaunchedEffect(wantsEngineValues, unified.picture, unified.interfaceSize) {
+    LaunchedEffect(wantsEngineValues) {
         if (!wantsEngineValues) return@LaunchedEffect
-        if (engineValues.value != null) delay(ENGINE_REREAD_DELAY_MS)
         engineValues.value = withContext(Dispatchers.IO) { readEngineValues(access) }
     }
 
@@ -206,15 +204,21 @@ fun SettingsScreen(vm: CarLinkViewModel, onBack: () -> Unit, navigate: (Route) -
 
             override fun setAdvanced(setting: AdvancedSetting, value: String) {
                 // An exact per-engine value replaces the unified preset: mark it Custom first so
-                // the settings applier stops writing the preset over it.
-                when (setting.overrides) {
-                    Overrides.PICTURE -> vm.updateSettings { it.copy(picture = Picture.CUSTOM) }
-                    Overrides.INTERFACE_SIZE -> vm.updateSettings { it.copy(interfaceSize = InterfaceSize.CUSTOM) }
-                    null -> Unit
+                // the settings applier stops writing the preset over it. From Automatic, its values
+                // are stored first (vm.overridePicture queues them on EngineWrites).
+                val seeded = when (setting.overrides) {
+                    Overrides.PICTURE -> vm.overridePicture()
+                    Overrides.INTERFACE_SIZE -> { vm.updateSettings { it.withSize(setting.engine, InterfaceSize.CUSTOM) }; false }
+                    null -> false
                 }
                 engineValues.value = engineValues.value.orEmpty() + (setting.id to value)
-                // The ViewModel's scope, so leaving Settings never cancels a pending write.
-                vm.viewModelScope.launch(Dispatchers.IO) { runCatching { writeEngineValue(access, setting, value) } }
+                // One queue for every engine write, in the order made: an edit during the seed lands after it
+                // (#126). It outlives Settings, so leaving never cancels a pending write.
+                com.carlink.core.connection.EngineWrites.submit {
+                    writeEngineValue(access, setting, value)
+                    // The other picture rows now show Automatic's values.
+                    if (seeded) engineValues.value = readEngineValues(access)
+                }
             }
         }
     }
@@ -248,15 +252,14 @@ fun SettingsScreen(vm: CarLinkViewModel, onBack: () -> Unit, navigate: (Route) -
     pendingRestore?.let { backup ->
         RestoreConfirmDialog(backup, onConfirm = {
             pendingRestore = null
-            vm.restoreSettings(backup)
-            // Engine values go through the same writer as the Advanced rows (":aa" over IPC: off the main thread).
-            vm.viewModelScope.launch(Dispatchers.IO) {
+            // Engine values go through the same writer as the Advanced rows, after the preferences and before the
+            // refresh, so a blocked start retried by the restore sees them; the toast comes once all is written.
+            vm.restoreSettings(backup, writeAdvanced = {
                 backup.advanced.forEach { (id, value) ->
                     AdvancedSettings.all.firstOrNull { it.id == id }?.let { runCatching { writeEngineValue(access, it, value) } }
                 }
                 engineValues.value = readEngineValues(access)
-            }
-            toast(R.string.carlink_restore_done)
+            }, done = { toast(R.string.carlink_restore_done) })
         }, onDismiss = { pendingRestore = null })
     }
     restoreError?.let { RestoreErrorDialog(it) { restoreError = null } }
@@ -279,8 +282,6 @@ private fun readSmallText(context: android.content.Context, uri: android.net.Uri
     }
     return String(bytes, Charsets.UTF_8)
 }
-
-private const val ENGINE_REREAD_DELAY_MS = 500L
 
 /** Every Advanced and Lab value as the row encodes it. Blocking (IPC to ":aa"). */
 internal fun readEngineValues(access: EngineAccess): Map<String, String> {

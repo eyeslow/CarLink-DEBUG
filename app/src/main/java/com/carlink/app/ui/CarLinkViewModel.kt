@@ -126,7 +126,13 @@ data class HomeState(
     val connectedSince: Long?,
     /** UI only: the kinds of phone plugged in by USB right now, for "Plugged in (USB)" labels. */
     val usbKinds: Set<PhoneKind> = emptySet(),
-)
+) {
+    /**
+     * [defaultPhone], unless the session runs the other engine: a phone without a name in an Android Auto
+     * session was shown as the driver's iPhone (#97).
+     */
+    val usualPhone: PairedPhone? get() = defaultPhone?.takeIf { link.engine == null || it.kind.engine == link.engine }
+}
 
 /**
  * The single source of truth for every CarLink screen. Screens read the StateFlows and call
@@ -278,8 +284,9 @@ class CarLinkViewModel(application: Application) : AndroidViewModel(application)
      * take it live (the switcher's rules: CarPlay up to the width it started with, Android Auto on a turning screen).
      */
     fun setInterfaceSizeLive(size: com.carlink.core.settings.InterfaceSize) {
-        updateSettings { it.copy(interfaceSize = size) }
-        when (link.value.engine) {
+        val engine = link.value.engine
+        updateSettings { it.withSize(engine, size) }
+        when (engine) {
             Engine.CARPLAY -> com.carlink.core.connection.CarPlaySettingsPolicy.widthMm(size)
                 ?.let { com.shilapi.xcertplay.CarPlayHostIntegration.setInterfaceSizeLive(it) }
             Engine.ANDROID_AUTO -> com.carlink.core.connection.aa.AaLiveSize.request(app,
@@ -406,7 +413,7 @@ class CarLinkViewModel(application: Application) : AndroidViewModel(application)
             return session.retry()
         }
         val state = link.value
-        val phone = home.value.phones.firstOrNull { it.name == state.phoneName } ?: home.value.defaultPhone
+        val phone = home.value.phones.firstOrNull { PhonesRepository.isSessionPhone(it, state) } ?: home.value.usualPhone
         when {
             state.transport == Transport.USB && state.engine != null ->
                 connectUsb(if (state.engine == Engine.CARPLAY) PhoneKind.IPHONE else PhoneKind.ANDROID)
@@ -539,6 +546,19 @@ class CarLinkViewModel(application: Application) : AndroidViewModel(application)
     fun saveCarHotspot(ssid: String, password: String) = saveCarHotspot(com.carlink.core.settings.WifiDetails(ssid, password))
 
     /**
+     * An Advanced picture value replaces the Picture preset: Custom from now on. From Automatic, its
+     * current choice is stored in both engines first (#126: Custom kept DiPlay's stale 100 % / HEVC from an
+     * earlier preset, a black screen). The seed goes on [EngineWrites]' queue, where the edit and every
+     * later one are submitted after it; true when it was queued.
+     */
+    fun overridePicture(): Boolean {
+        val fromAutomatic = _unified.value.picture == com.carlink.core.settings.Picture.AUTOMATIC
+        updateSettings { it.copy(picture = com.carlink.core.settings.Picture.CUSTOM) }
+        if (fromAutomatic) com.carlink.core.connection.EngineWrites.submit { Connection.keepAutomaticPicture(app) }
+        return fromAutomatic
+    }
+
+    /**
      * Saves a change to the unified settings and writes it into both engines. A blocked start
      * checks again, so a password or connection type the driver just gave takes effect at once.
      */
@@ -549,7 +569,8 @@ class CarLinkViewModel(application: Application) : AndroidViewModel(application)
         if (next == _unified.value) return
         val before = _unified.value
         _unified.value = next
-        unifiedStore.save(next)
+        // Against the copy shown: it may predate the stereo's reported driving side (not a choice of the old one).
+        unifiedStore.save(next, shown = before)
         // One switch for both engines (#115): DiPlay's battery setting follows it before the next CarPlay start.
         if (_vehicle.value.profile == com.carlink.core.settings.VehicleProfile.BYD_DILINK && (before.shareBattery != next.shareBattery || before.chargingPlugs != next.chargingPlugs)) {
             // Off the main thread: DiPlay's setters commit() to disk.
@@ -658,7 +679,9 @@ class CarLinkViewModel(application: Application) : AndroidViewModel(application)
     fun forgetAndRepair(phone: PairedPhone) {
         val current = link.value
         val busy = current.isActive
-        if (busy && current.phoneName == phone.name) session.disconnect()
+        // Ending a session on a guess is too heavy: with two same-named phones and a cable
+        // session, forgetting either one leaves the cable session running.
+        if (busy && PhonesRepository.isCertainlySessionPhone(phone, home.value.phones, current)) session.disconnect()
         session.forgetPhone(phone.address)
         phonesRepository.forget(phone.address)
         if (!busy) kotlin.concurrent.thread(name = "carlink-repair-p2p") {
@@ -738,9 +761,18 @@ class CarLinkViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    /** Applies a checked settings backup (Settings › General › Restore) and refreshes every screen's view of it. */
-    fun restoreSettings(backup: com.carlink.app.ui.settings.SettingsBackup.Backup) {
-        com.carlink.app.ui.settings.SettingsBackup.applyPreferences(app, backup)
+    /**
+     * Applies a checked settings backup (Settings › General › Restore) and refreshes every screen's view of it.
+     * [writeAdvanced] writes the engine values (blocking IPC to ":aa"); it runs off the main thread right after the
+     * preferences, so everything is written before the refresh and before [done].
+     */
+    fun restoreSettings(backup: com.carlink.app.ui.settings.SettingsBackup.Backup, writeAdvanced: () -> Unit = {},
+                        done: () -> Unit = {}) = viewModelScope.launch {
+        // Two commit()s to disk and the engine writes: off the main thread.
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.carlink.app.ui.settings.SettingsBackup.applyPreferences(app, backup)
+            writeAdvanced()
+        }
         backup.carBrand?.let(::setCarBrand)
         _unified.value = unifiedStore.load()
         _display.value = readDisplay()
@@ -749,6 +781,9 @@ class CarLinkViewModel(application: Application) : AndroidViewModel(application)
         refreshNetwork()
         session.onSettingsChanged()
         com.carlink.core.diagnostics.EventLog.add("CarLink", "settings restored from a backup (${backup.count} values)")
+        if (backup.skipped.isNotEmpty()) com.carlink.core.diagnostics.EventLog.add("CarLink",
+            "${backup.skipped.size} values from the backup were left out: ${backup.skipped.joinToString()}")
+        done()
     }
 
     fun setFloatingSwitcher(on: Boolean) {

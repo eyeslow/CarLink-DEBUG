@@ -79,6 +79,8 @@ enum class LinkProblem {
     /** CarPlay's sign-in (MFi authentication) failed while running; not the pre-flight missing-files check. */
     CARPLAY_AUTH_FAILED,
     LINK_TOO_WEAK,
+    /** This screen's video decoder could not show CarPlay's picture at the size asked for (#126). */
+    PICTURE_DECODER,
     PHONE_DID_NOT_ANSWER,
     BLUETOOTH,
     /** This unit's own Bluetooth cannot reach phones, and no external module was detected; a cable works. */
@@ -125,6 +127,12 @@ data class LinkState(
     val stepMillis: Map<Int, Long> = emptyMap(),
     /** When the picture came, on the uptime clock (`SystemClock.uptimeMillis`); null unless [LinkStage.CONNECTED]. */
     val connectedAt: Long? = null,
+    /**
+     * The session's phone by its Bluetooth address; null for a cable session (it has none). Match a
+     * listed phone with `PhonesRepository.isSessionPhone`, not by [phoneName]: the list adds an
+     * address ending to phones that share a name.
+     */
+    val phoneAddress: String? = null,
 ) {
     val isActive: Boolean get() = stage != LinkStage.IDLE && stage != LinkStage.FAILED
 
