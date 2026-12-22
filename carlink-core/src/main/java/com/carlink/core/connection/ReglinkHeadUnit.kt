@@ -59,13 +59,8 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
     private val volumeHold = ReglinkVolumeHold()
     private var volumeRepeat: Runnable? = null
 
-    /** Raw-CAN voice/phone dedup, so the script and the raw fallback never act twice. */
-    @Volatile private var lastRawPhoneAt = 0L
-    @Volatile private var lastRawPhoneCode = 0
-    @Volatile private var lastInternalPhoneAt = 0L
-    @Volatile private var lastInternalPhoneCode = 0
-    @Volatile private var lastRawVoiceAt = 0L
-    @Volatile private var lastInternalVoiceAt = 0L
+    /** Raw-CAN voice/phone dedup against the script's own KeyService events. */
+    private val dedup = ReglinkPressDedup()
 
     /** No session: unregister and unbind. With a session: read the driver's mapping and bind if needed. */
     fun engaged(engine: Engine?) {
@@ -151,6 +146,7 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
         if (connection == null) return
         releaseHeldSeek()
         stopVolumeHold()
+        dedup.reset()
         unregisterCanBox()
         note(why)
         keyService = null
@@ -165,6 +161,7 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
     private fun disconnect() {
         releaseHeldSeek()
         stopVolumeHold()
+        dedup.reset()
         unregisterCanBox()
         val key = keyService
         val cb = callback
@@ -240,23 +237,11 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
         val action = ReglinkKeys.action(event.code, keyMap) ?: return false
         val engine = engine ?: return false
         val now = SystemClock.uptimeMillis()
-        // The stock script also turns the phone aliases into 22/23. If the raw CAN path handled
-        // that press first, consume the duplicate; if the script got there first, the raw path
-        // sees lastInternalPhoneAt and does nothing.
-        if (event.action == REGLINK_ACTION_DOWN &&
-            (event.code == ReglinkKeys.PHONE || event.code == ReglinkKeys.HANG_UP)) {
-            if (now - lastRawPhoneAt <= CAN_DEDUP_MILLIS && lastRawPhoneCode == event.code) return true
-            lastInternalPhoneAt = now
-            lastInternalPhoneCode = event.code
-        }
-        // The raw voice byte (Mazda) and the script path can both report the same press.
-        if (event.action == REGLINK_ACTION_DOWN && event.code == ReglinkKeys.VOICE) {
-            if (now - lastRawVoiceAt <= CAN_DEDUP_MILLIS) return true
-            lastInternalVoiceAt = now
-        }
-        val shortPress = event.holdTime == 0
+        val deduped = event.code == ReglinkKeys.VOICE || event.code == ReglinkKeys.PHONE ||
+            event.code == ReglinkKeys.HANG_UP
         when (event.action) {
             REGLINK_ACTION_DOWN -> {
+                if (deduped && !dedup.scriptDown(event.code, now)) return true
                 when (action) {
                     // Wait for the release: a tap becomes one click, a hold becomes a seek.
                     WheelAction.PREVIOUS, WheelAction.NEXT -> Unit
@@ -271,12 +256,14 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
                 return true
             }
             REGLINK_ACTION_UP -> {
+                if (deduped && !dedup.scriptUp(event.code, now)) return true
                 val seek = heldSeek
                 if (seek != null && seek.action == action) {
                     heldSeek = null
                     main.post { stopSeek(seek) }
                     return true
                 }
+                val shortPress = event.holdTime == 0
                 when (action) {
                     WheelAction.PREVIOUS, WheelAction.NEXT -> main.post {
                         if (engine == Engine.ANDROID_AUTO) {
@@ -295,6 +282,7 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
                 return true
             }
             REGLINK_ACTION_HOLD -> {
+                if (deduped && !dedup.scriptHold(event.code, now)) return true
                 if (action == WheelAction.PREVIOUS || action == WheelAction.NEXT) {
                     if (event.holdTime >= SEEK_HOLD_MILLIS && heldSeek == null) {
                         val seek = HeldSeek(engine, action)
@@ -311,14 +299,15 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
 
     /** A raw Raise Mazda CAN frame: the voice byte, its release, the phone aliases and volume timing. */
     private fun onCanFrame(type: Int, payload: ByteArray) {
+        if (engine == null) return
         if (type != ReglinkCanKeys.TYPE || payload.isEmpty()) return
         val byte = payload[0].toInt() and 0xFF
         if (ReglinkCanKeys.isVoice(byte)) {
-            handleRawVoice(down = true)
+            handleRawVoice()
             return
         }
         if (byte == ReglinkCanKeys.RELEASE) {
-            handleRawVoice(down = false)
+            dedup.rawRelease()
             stopVolumeHold()
             return
         }
@@ -380,14 +369,10 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
      * The wheel voice button is Reglink code 21, so it follows whatever the driver assigned there;
      * a single press opens Siri (CarPlay) or the Assistant (Android Auto), with no long or double press.
      */
-    private fun handleRawVoice(down: Boolean) {
-        if (!down) return
+    private fun handleRawVoice() {
         val engine = engine ?: return
         val action = ReglinkKeys.action(ReglinkKeys.VOICE, keyMap) ?: return
-        val now = SystemClock.uptimeMillis()
-        if (now - lastInternalVoiceAt <= CAN_DEDUP_MILLIS) return
-        if (now - lastRawVoiceAt <= CAN_DEDUP_MILLIS) return
-        lastRawVoiceAt = now
+        if (!dedup.rawPress(ReglinkKeys.VOICE, SystemClock.uptimeMillis())) return
         deliverPress(engine, action)
     }
 
@@ -395,11 +380,7 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
     private fun handleRawPhone(code: Int) {
         val engine = engine ?: return
         val action = ReglinkKeys.action(code, keyMap) ?: return
-        val now = SystemClock.uptimeMillis()
-        if (now - lastInternalPhoneAt <= CAN_DEDUP_MILLIS && lastInternalPhoneCode == code) return
-        if (now - lastRawPhoneAt <= CAN_DEDUP_MILLIS && lastRawPhoneCode == code) return
-        lastRawPhoneAt = now
-        lastRawPhoneCode = code
+        if (!dedup.rawPress(code, SystemClock.uptimeMillis())) return
         deliverPress(engine, action)
     }
 
@@ -548,7 +529,6 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
         private const val TAG = "CarLink-Reglink"
         private const val RECONNECT_MILLIS = 1_000L
         private const val SEEK_HOLD_MILLIS = 600L
-        private const val CAN_DEDUP_MILLIS = 2_000L
 
         /** A held volume button: first extra press after 500 ms, then one every 180 ms. */
         private const val VOLUME_REPEAT_START_MILLIS = 500L

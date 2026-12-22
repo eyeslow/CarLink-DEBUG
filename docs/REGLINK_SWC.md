@@ -142,11 +142,14 @@ For data type `0x12`:
 | `0x30`, `0x17` | Phone (this unit sends `0x30`; scripts also map `0x17`) | answer, or the iPhone's recent calls when there is no call |
 | `0x31`, `0x18` | Hang up (this unit sends `0x31`; scripts also map `0x18`) | hang up |
 
-Phone and voice presses use a 2 s two-way dedup: if the script already produced the same internal
-key, the raw frame does nothing; if the raw path acted first, the later internal duplicate is
-consumed. Releases are not deduped. The raw bytes resolve to their Reglink codes and then through
-the driver's map, so remapping code 21, 22 or 23 also changes what the raw voice or phone byte
-does. Other raw bytes are left to the script.
+Phone and voice presses are deduplicated per press (`ReglinkPressDedup`): if the script already
+produced the same internal key, the raw frame does nothing; if the raw path acted first, the
+script's DOWN, HOLD and UP for that press are consumed (the UP too, so an action delivered on
+release never fires twice). The raw `0x00` release and the script's UP end the press, so a quick
+second press is not swallowed; the 500 ms window only covers the other path's events trailing the
+delivered press. The raw bytes resolve to their Reglink codes and then through the driver's map, so
+remapping code 21, 22 or 23 also changes what the raw voice or phone byte does. Other raw bytes are
+left to the script.
 
 The voice button is a single press: Siri on CarPlay, the Assistant on Android Auto. There is no
 hold or double-press voice gesture (`requestUI nowplaying://` is no longer used). The commands go
@@ -272,7 +275,10 @@ physical ADC/CAN learning; that is Settings › Car › Steering-wheel buttons o
 
 * `carlink-core/.../connection/ReglinkHeadUnit.kt` — binder client, key routing
 * `carlink-core/.../connection/ReglinkKeys.kt` — code → `WheelAction` resolution (unit tested)
+* `carlink-core/.../connection/ReglinkPressDedup.kt` — one press reported by the script and raw CAN (unit tested)
+* `carlink-core/.../connection/ReglinkKeyClient.kt` — the Reglink binder wire shared by session and Learn
 * `carlink-core/.../connection/ReglinkKeyLearning.kt` — the short-lived Learn listener
+* `carlink-core/.../settings/ReglinkKeyMap.kt` — the driver's Reglink map (unit tested)
 * `carlink-core/.../connection/ReglinkCanKeys.kt` — raw `0x12` voice/phone/volume bytes (unit tested)
 * `carlink-core/.../connection/ReglinkVolumeHold.kt` — a held volume key's state (unit tested)
 * `carlink-core/.../connection/ReglinkDisplay.kt` — Raise Mazda red-display binding and ticker

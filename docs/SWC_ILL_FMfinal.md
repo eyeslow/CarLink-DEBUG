@@ -51,8 +51,9 @@ The raw Raise Mazda frames use data type `0x12`:
   them; it watches them only to time the hold while the stereo's script performs the normal step.
 - `0x30` / `0x31` and `0x17` / `0x18` are both accepted phone answer/hang-up pairs; they resolve
   to codes 22/23 and follow the driver's map.
-- Voice and phone presses use a 2-second two-way dedup between the script's internal key and the
-  raw frame, so the two paths never act twice. Releases are not deduped.
+- Voice and phone presses are deduplicated per press between the script's internal key and the raw
+  frame, so the two paths never act twice. The raw `0x00` release ends a raw press and the script's
+  UP ends a script press, so a quick second press is not swallowed (`ReglinkPressDedup`).
 
 The voice button is a plain single press: Siri on CarPlay, the Assistant on Android Auto. There is
 no hold or double-press voice gesture.
@@ -104,7 +105,8 @@ call screens.
 
 | Area | Files |
 |---|---|
-| Steering-wheel routing | `carlink-core/.../connection/ReglinkHeadUnit.kt`, `ReglinkKeys.kt`, `ReglinkCanKeys.kt`, `ReglinkVolumeHold.kt` |
+| Steering-wheel routing | `carlink-core/.../connection/ReglinkHeadUnit.kt`, `ReglinkKeys.kt`, `ReglinkCanKeys.kt`, `ReglinkPressDedup.kt`, `ReglinkVolumeHold.kt` |
+| Reglink mapping and learning | `carlink-core/.../settings/ReglinkKeyMap.kt`, `settings/UnifiedSettings.kt`, `connection/ReglinkKeyClient.kt`, `connection/ReglinkKeyLearning.kt`, `app/.../ui/settings/WheelKeysSheet.kt` |
 | Display | `carlink-core/.../connection/ReglinkDisplay.kt`, `ReglinkDisplayModel.kt`, `ReglinkNowPlaying.kt` |
 | Core wiring | `carlink-core/.../connection/CarLinkCore.kt`, `Connection.kt`, `AndroidAutoAdapter.kt`, `aa/AaEngineHooks.kt`, `aa/AaProtocol.kt` |
 | Activity visibility | `app/.../switcher/ProjectionVisibility.kt`, `app/.../ui/HomeActivity.kt` |
@@ -113,9 +115,11 @@ call screens.
 
 ## Status and limits
 
-- On-car checks confirmed steering-wheel volume hold, the Siri tap/hold/double gestures, phone
-  accept/hang-up and recent calls, both phone byte pairs, and the Reglink red display on the
-  Reglink unit.
+- Earlier on-car checks confirmed the Reglink steering-wheel volume hold, phone accept/hang-up and
+  recent calls, both phone byte pairs, and the Reglink red display on the Reglink unit. The
+  remappable button sheet, Learn with no projection session, single-press Siri/Assistant routing,
+  navigation/Home/Back and the CarPlay knob HID hook have been checked by code and unit tests only,
+  not yet on the car.
 - Android Auto calls are not shown on the red display because DiAuto has no caller/duration
   state for the stereo's Bluetooth hands-free path.
 - The display model, state priority, transliteration, marquee arithmetic, call split and payload
