@@ -8,8 +8,8 @@ import android.view.KeyEvent
  * proprietary codes to registered key clients. [ReglinkHeadUnit] turns the projection-relevant
  * ones into the standard keys CarPlay and Android Auto already handle.
  *
- * Codes from `com.reglink.common.KeyCodes`; sound/volume, power, source and the stereo's own app
- * keys are deliberately absent from [action] so the head unit keeps them. [VOLUME_UP] and
+ * Codes from `com.reglink.common.KeyCodes`; sound/volume, power, source, Mode and the stereo's own
+ * app keys are deliberately absent from [action] so the head unit keeps them. [VOLUME_UP] and
  * [VOLUME_DOWN] are only named for [ReglinkHeadUnit]'s repeat, which presses the stereo's own keys.
  */
 internal enum class ReglinkKeyAction {
@@ -21,7 +21,6 @@ internal enum class ReglinkKeyAction {
     VOICE,
     ANSWER,
     HANG_UP,
-    MODE,
 }
 
 internal object ReglinkKeys {
@@ -33,7 +32,6 @@ internal object ReglinkKeys {
     const val VOICE = 21
     const val PHONE = 22
     const val HANG_UP = 23
-    const val MODE = 18
 
     /** The stereo's own volume keys, pressed again by CarLink while a held button repeats. */
     const val VOLUME_UP = 16
@@ -49,11 +47,10 @@ internal object ReglinkKeys {
         VOICE -> ReglinkKeyAction.VOICE
         PHONE -> ReglinkKeyAction.ANSWER
         HANG_UP -> ReglinkKeyAction.HANG_UP
-        MODE -> ReglinkKeyAction.MODE
         else -> null
     }
 
-    /** The standard Android key for [action], or null for CarLink's own Mode button and voice. */
+    /** The standard Android key for [action], or null for voice / Siri, which CarLink handles itself. */
     fun androidKeyCode(action: ReglinkKeyAction): Int? = when (action) {
         ReglinkKeyAction.PREVIOUS -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
         ReglinkKeyAction.NEXT -> KeyEvent.KEYCODE_MEDIA_NEXT
@@ -62,6 +59,6 @@ internal object ReglinkKeys {
         ReglinkKeyAction.PLAY_PAUSE -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
         ReglinkKeyAction.ANSWER -> KeyEvent.KEYCODE_CALL
         ReglinkKeyAction.HANG_UP -> KeyEvent.KEYCODE_ENDCALL
-        ReglinkKeyAction.VOICE, ReglinkKeyAction.MODE -> null
+        ReglinkKeyAction.VOICE -> null
     }
 }

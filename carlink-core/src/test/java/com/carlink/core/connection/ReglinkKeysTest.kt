@@ -15,7 +15,6 @@ class ReglinkKeysTest {
         assertEquals(ReglinkKeyAction.VOICE, ReglinkKeys.action(21))
         assertEquals(ReglinkKeyAction.ANSWER, ReglinkKeys.action(22))
         assertEquals(ReglinkKeyAction.HANG_UP, ReglinkKeys.action(23))
-        assertEquals(ReglinkKeyAction.MODE, ReglinkKeys.action(18))
 
         assertEquals(KeyEvent.KEYCODE_MEDIA_PREVIOUS, ReglinkKeys.androidKeyCode(ReglinkKeyAction.PREVIOUS))
         assertEquals(KeyEvent.KEYCODE_MEDIA_NEXT, ReglinkKeys.androidKeyCode(ReglinkKeyAction.NEXT))
@@ -24,14 +23,18 @@ class ReglinkKeysTest {
         assertEquals(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, ReglinkKeys.androidKeyCode(ReglinkKeyAction.PLAY_PAUSE))
         assertEquals(KeyEvent.KEYCODE_CALL, ReglinkKeys.androidKeyCode(ReglinkKeyAction.ANSWER))
         assertEquals(KeyEvent.KEYCODE_ENDCALL, ReglinkKeys.androidKeyCode(ReglinkKeyAction.HANG_UP))
-        // CarLink handles these itself (panel / Siri or the Assistant).
+        // CarLink handles Siri / the Assistant itself.
         assertNull(ReglinkKeys.androidKeyCode(ReglinkKeyAction.VOICE))
-        assertNull(ReglinkKeys.androidKeyCode(ReglinkKeyAction.MODE))
+    }
+
+    @Test fun modeIsLeftToTheStereo() {
+        // Code 18 stays unmapped so the Reglink head unit's own Mode handling receives it.
+        assertNull(ReglinkKeys.action(18))
     }
 
     @Test fun volumePowerAndTheStereoSownKeysAreLeftAlone() {
-        // Volume, power, Source, Mute, Navi, Music, Radio, Settings, the app keys and the D-pad.
-        for (code in listOf(15, 16, 17, 19, 20, 24, 25, 26, 28, 31, 33, 40, 41, 42, 43, 48, 49, 60, 61, 62, 63, 64)) {
+        // Mode, volume, power, Source, Mute, Navi, Music, Radio, Settings, the app keys and the D-pad.
+        for (code in listOf(18, 15, 16, 17, 19, 20, 24, 25, 26, 28, 31, 33, 40, 41, 42, 43, 48, 49, 60, 61, 62, 63, 64)) {
             assertNull("$code", ReglinkKeys.action(code))
         }
         assertNull(ReglinkKeys.action(0))

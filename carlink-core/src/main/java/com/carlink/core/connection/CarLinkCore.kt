@@ -52,18 +52,6 @@ interface CarLinkHost {
      * Once per call, from a background thread.
      */
     fun onCallMicrophoneConflict(context: Context) {}
-
-    /**
-     * A Reglink head unit's Mode key, short press: projection → CarLink Home → the stereo's FM
-     * radio → projection. Returns true when the host handled it.
-     */
-    fun onModeKey(context: Context): Boolean = false
-
-    /** The Mode key's double press: show/hide the floating CarLink button. */
-    fun onFloatingSwitcherToggle(context: Context): Boolean = false
-
-    /** Whether the host can handle the Mode key now. */
-    fun canHandleModeKey(context: Context): Boolean = false
 }
 
 /**

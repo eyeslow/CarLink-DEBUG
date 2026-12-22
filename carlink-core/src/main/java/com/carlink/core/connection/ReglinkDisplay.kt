@@ -236,7 +236,7 @@ internal object ReglinkDisplay {
         if (token != tickerToken) return
         val binder = displayCanBox ?: return
         // Leave the stereo's own display (radio, other apps) alone when CarLink is not in front,
-        // e.g. the Reglink Mode cycle's FM Radio step while the paused session stays alive.
+        // e.g. while the stereo's FM Radio is in front and the paused session stays alive.
         if (!screenInteractive() || !carLinkInFront()) {
             handler.postDelayed({ tick(token, handler) }, ReglinkDisplayModel.SPEED_MILLIS)
             return
@@ -306,7 +306,7 @@ internal object ReglinkDisplay {
      * True while CarLink's Home or a projection screen is the resumed activity. Home reports its
      * lifecycle, projection activities report through the host's ProjectionVisibility; the process
      * importance check covers any remaining CarLink screen. A foreground service alone is not
-     * IMPORTANCE_FOREGROUND, so the stereo radio (Reglink Mode cycle) is left alone.
+     * IMPORTANCE_FOREGROUND, so the stereo's own radio is left alone.
      */
     private fun carLinkInFront(): Boolean {
         if (hostVisible || projectionVisible) return true

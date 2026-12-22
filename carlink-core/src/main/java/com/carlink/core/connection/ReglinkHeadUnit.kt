@@ -43,10 +43,6 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
     private var canBoxService: IBinder? = null
     private var canBoxCallback: Binder? = null
 
-    /** The pending single Mode press, cancelled by a second press inside the double-press window. */
-    private var pendingModeTap: Runnable? = null
-    private var lastModeTapAt = 0L
-
     /** The Next/Previous seek currently held on the engine, released on key-up or session end. */
     @Volatile private var heldSeek: HeldSeek? = null
 
@@ -76,7 +72,6 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
     fun engaged(engine: Engine?) {
         this.engine = engine
         if (engine == null) {
-            cancelModeTap()
             cancelVoiceGestures()
             releaseHeldSeek()
             stopVolumeHold()
@@ -285,12 +280,6 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
             if (now - lastRawVoiceAt <= CAN_DEDUP_MILLIS) return true
             lastInternalVoiceAt = now
         }
-        // Mode is CarLink's own only where the host can handle it; otherwise the stereo's own
-        // modeSwitch must keep it.
-        if (action == ReglinkKeyAction.MODE &&
-            !runCatching { CarLinkCore.config.host.canHandleModeKey(app) }.getOrDefault(false)) {
-            return false
-        }
         val shortPress = event.holdTime == 0
         when (event.action) {
             ACTION_DOWN -> {
@@ -324,8 +313,7 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
                     main.post { voiceRelease() }
                     return true
                 }
-                if (action == ReglinkKeyAction.MODE && shortPress) main.post { onModeTap() }
-                else main.post { deliver(engine, action, shortPress) }
+                main.post { deliver(engine, action, shortPress) }
                 return true
             }
             ACTION_HOLD -> {
@@ -337,9 +325,6 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
                     }
                     return true // replace the stereo's own no-op MediaHub fast_forward command
                 }
-                // A hold is not the first half of a double press: let the stereo's own mute run and
-                // drop any pending single source cycle.
-                if (action == ReglinkKeyAction.MODE) main.post { cancelModeTap(); lastModeTapAt = 0L }
                 return false
             }
             else -> return false
@@ -575,36 +560,8 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
     private fun seekKeyCode(action: ReglinkKeyAction): Int =
         if (action == ReglinkKeyAction.NEXT) KeyEvent.KEYCODE_MEDIA_FAST_FORWARD else KeyEvent.KEYCODE_MEDIA_REWIND
 
-    /**
-     * One short Mode press runs the source cycle; a second inside [DOUBLE_PRESS_MILLIS] cancels
-     * that and toggles the floating button instead. Runs on the main thread.
-     */
-    private fun onModeTap() {
-        val now = SystemClock.uptimeMillis()
-        if (now - lastModeTapAt <= DOUBLE_PRESS_MILLIS) {
-            cancelModeTap()
-            lastModeTapAt = 0L
-            runCatching { CarLinkCore.config.host.onFloatingSwitcherToggle(app) }
-            return
-        }
-        lastModeTapAt = now
-        val single = Runnable {
-            pendingModeTap = null
-            lastModeTapAt = 0L
-            runCatching { CarLinkCore.config.host.onModeKey(app) }
-        }
-        pendingModeTap = single
-        main.postDelayed(single, DOUBLE_PRESS_MILLIS)
-    }
-
-    private fun cancelModeTap() {
-        pendingModeTap?.let { main.removeCallbacks(it) }
-        pendingModeTap = null
-    }
-
     private fun deliver(engine: Engine, action: ReglinkKeyAction, shortPress: Boolean) {
         when (action) {
-            ReglinkKeyAction.MODE -> return
             ReglinkKeyAction.VOICE -> {
                 if (engine == Engine.ANDROID_AUTO && shortPress) {
                     app.sendBroadcast(Intent(AaProtocol.ACTION_COMMAND).setPackage(app.packageName)
@@ -624,7 +581,7 @@ internal class ReglinkHeadUnit private constructor(private val app: Context) {
                 ReglinkKeyAction.PAUSE -> CarPlayHostIntegration.sendMediaButton(CarPlayMediaButton.PAUSE)
                 ReglinkKeyAction.ANSWER -> deliverAnswer()
                 ReglinkKeyAction.HANG_UP -> CarPlayHostIntegration.endCall()
-                ReglinkKeyAction.VOICE, ReglinkKeyAction.MODE -> false
+                ReglinkKeyAction.VOICE -> false
             }
             if (!sent) note("$action not sent to CarPlay")
         } else {

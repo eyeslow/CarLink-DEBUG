@@ -60,22 +60,9 @@ other long presses are left to the stereo's own handling (mute).
 | Voice / Siri, double press | 21 | CarPlay now-playing screen (`requestUI nowplaying://`) | `COMMAND_VOICE` |
 | Answer call | 22 | with a call: `CarPlayHostIntegration.answerCall()`; without one: the iPhone's recent calls (`requestUI mobilephone-recents://`) | `KEYCODE_CALL` |
 | Hang up | 23 | `CarPlayHostIntegration.endCall()` | `KEYCODE_ENDCALL` |
-| Mode, short press | 18 | projection → CarLink Home → FM Radio → projection | same |
-| Mode, double press | 18 | show/hide the floating CarLink button | same |
-| Mode, long press | 18 | the stereo's own mute toggle | same |
 
-The Mode button is CarLink's own only on a Reglink unit where a session runs. A short press runs
-the source cycle, waiting 400 ms to tell a double press apart:
-
-* projection in front → CarLink Home;
-* CarLink Home in front → pause the projection (CarPlay `PAUSE`, Android Auto `KEYCODE_MEDIA_PAUSE`),
-  then open the stereo's own radio (`com.reglink.action.radio`, fallback
-  `com.reglink.apps.radio/.RadioActivity`);
-* otherwise → bring the projection back.
-
-If the radio app is missing, CarLink shows `FM Radio not installed!` and returns to the projection.
-A double press toggles the floating button and does not show a toast. A hold cancels the pending
-single press and leaves the stereo's mute alone.
+Mode (code 18) is not mapped or consumed: CarLink's key callback returns unhandled, so the Reglink
+head unit keeps its own Mode behavior, including the stock mute on a hold.
 
 A Next/Previous hold of 600 ms or more is a seek: CarPlay gets a held `FAST_FORWARD`/`REWIND` media
 HID key and the session declares the seek keys; Android Auto gets
@@ -113,8 +100,8 @@ key, the raw frame does nothing; if the raw path acted first, the later internal
 consumed. Releases are not deduped, so either path can end a press it started. Other raw bytes are
 left to the script.
 
-A CarPlay voice tap presses CarPlay's Home button after a 400 ms double-press window (the Mode
-button uses the same window); a hold of 600 ms opens Siri instead, and a second press inside that
+A CarPlay voice tap presses CarPlay's Home button after a 400 ms double-press window; a hold of
+600 ms opens Siri instead, and a second press inside that
 window opens the now-playing screen (`requestUI nowplaying://`, the car's Media shortcut). Android
 Auto takes one Assistant per press and has no hold/double gestures. The commands go through
 DiPlay's `CarPlayHostIntegration` (`docs/VENDOR_CHANGES.md`).
@@ -156,9 +143,8 @@ type; no other Reglink box receives a display write.
 | CarLink UI in front (no connection attempt/banner) | `CarLink Home` |
 
 The state text only appears while CarLink is actually in front (its Home or a projection screen
-is the resumed activity): the Reglink Mode cycle keeps a paused session alive behind CarLink Home
-and then the stereo's FM Radio, and the display must not overwrite the radio frequency while the
-radio is in front. "CarLink Home" wins over a paused connected session; `Connecting with …` and
+is the resumed activity), and the display must not overwrite the radio frequency while a stereo
+app is in front. "CarLink Home" wins over a paused connected session; `Connecting with …` and
 the 5-second `Connected with …` banner win over Home while a connection starts there.
 
 Everything longer than its window scrolls as a software marquee: 300 ms per column, width 12
@@ -227,7 +213,6 @@ adb shell dumpsys reglink.droid Key Key_Prev
 adb shell dumpsys reglink.droid Key Key_Play
 adb shell dumpsys reglink.droid Key Key_Phone
 adb shell dumpsys reglink.droid Key Key_Phone_Hangup
-adb shell dumpsys reglink.droid Key Key_Mode
 # press and release separately
 adb shell dumpsys reglink.droid Key Key_Next 1
 adb shell dumpsys reglink.droid Key Key_Next 0
@@ -247,8 +232,7 @@ physical ADC/CAN learning; that is Settings › Car › Steering-wheel buttons o
 * `carlink-core/.../connection/ReglinkNowPlaying.kt` — Android Auto now-playing holder filled by `AndroidAutoAdapter`
 * `carlink-core/.../connection/ReglinkLights.kt` — `day_mode`/headlight reader (unit tested)
 * `carlink-core/.../connection/DeviceEnvironment.kt` — engages it with a session
-* `carlink-core/.../connection/aa/AaProtocol.kt`, `AaCommandReceiver.kt`, `AaMediaKey.kt` — the `:aa` key command
-* `app/.../switcher/SwitcherController.kt`, `entry/HomeLauncher.kt` — Mode source cycle and floating-button toggle
+* `carlink-core/.../connection/aa/AaProtocol.kt`, `AaCommandReceiver.kt` — the `:aa` key command
 * `vendor/diplay/.../CarPlayHostIntegration.kt` — the CarPlay wrappers, including `nowPlaying()` and `callCard()` (`docs/VENDOR_CHANGES.md`)
 
 ## Limits

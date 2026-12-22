@@ -26,8 +26,9 @@ and audio policy.
 | Voice / Siri, double press | CarPlay now-playing screen (`requestUI nowplaying://`) | Android Auto Assistant |
 | Answer call | With a ringing, dialing or connected call: answer. Without a call: open the iPhone's recent calls (`requestUI mobilephone-recents://`). | `KEYCODE_CALL` |
 | Hang up | End the call | `KEYCODE_ENDCALL` |
-| Mode, short press | Projection → CarLink Home → the stereo's FM Radio → projection | Same |
-| Mode, double press | Show or hide the floating CarLink button | Same |
+
+Mode is not intercepted: code `18` is unmapped, so the Reglink head unit handles Mode itself
+again, including the stock mute on a hold.
 
 The raw Raise Mazda frames use data type `0x12`:
 

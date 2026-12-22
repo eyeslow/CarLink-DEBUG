@@ -78,7 +78,7 @@ internal object ReglinkDisplayModel {
             val name = normalize(session.deviceName) ?: FALLBACK_DEVICE
             if (!session.connected) return ReglinkDisplayContent.Text("Connecting with $name")
             if (session.banner) return ReglinkDisplayContent.Text("Connected with $name")
-            // CarLink's own screen in front (e.g. Mode → CarLink Home over a paused session).
+            // CarLink's own screen in front over a paused session.
             if (hostVisible) return ReglinkDisplayContent.Text(HOME_TEXT)
             val mediaLine = mediaLine(media)
             if (mediaLine != null) return ReglinkDisplayContent.Text(mediaLine)
