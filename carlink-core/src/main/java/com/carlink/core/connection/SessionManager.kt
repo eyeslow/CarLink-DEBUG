@@ -244,6 +244,23 @@ class SessionManager(
         fun screenOn(): Boolean = true
         /** Called when an engine becomes engaged or none is (DiAuto's key receivers follow this). */
         fun onEngaged(engine: Engine?)
+        /**
+         * [engine]'s session reached its picture ([AdapterEvent.Connected]), so its audio can play: the
+         * stereo's audio source is claimed here, not at [onEngaged] (#126). Released by [onEngaged] (null).
+         */
+        fun onConnected(engine: Engine) {}
+        /**
+         * No projection from before this process's start remains: none was kept at start-up (none ran,
+         * or each orphan was stopped or idle), or the kept one was stopped or has ended. What a session
+         * of the previous process left claimed can be given back (#126).
+         */
+        fun onNoProjectionLeft() {}
+        /**
+         * [engine] stopped for a wireless recovery pause; the session goes on and reconnects. Like
+         * [onEngaged] (null), except the stereo's audio source stays claimed, so its radio does not play
+         * for the pause and then cut out again (#126).
+         */
+        fun onRecoveryPause(engine: Engine) = onEngaged(null)
         /** An attempt is about to start on [path] (null: USB): WifiDirectCrashGuard marks a Wi-Fi Direct one. */
         fun onStarting(path: WirelessPath?) {}
         fun log(message: String)
@@ -418,7 +435,14 @@ class SessionManager(
         // restarted) is stopped: the driver must always see what runs (DA§10.6.1).
         // One still showing a picture is the driver's projection, outliving a main process the
         // system killed on a small stereo: it is kept, not cut off mid-drive (lifecycle audit #1).
-        adapters.values.filter { it.hasSession() }.forEach { adapter ->
+        val orphans = adapters.values.filter { it.hasSession() }
+        var undecided = orphans.size
+        // #126: once no kept projection plays, what the previous process left claimed is given back;
+        // not while a session already started (it took the kept engine over): its own end does that.
+        fun noProjectionLeft() { if (keptOrphan == null && running == null && !_state.value.isActive) environment.onNoProjectionLeft() }
+        fun decided() { if (--undecided == 0) noProjectionLeft() }
+        if (orphans.isEmpty()) main.post { noProjectionLeft() }
+        orphans.forEach { adapter ->
             stopping++
             adapter.whenOrphanKnown { projecting ->
                 main.post {
@@ -433,6 +457,7 @@ class SessionManager(
                         note("stopping an orphaned ${adapter.engine} session")
                         adapter.stop { stopping--; drainAfterStop() }
                     }
+                    decided()
                 }
             }
         }
@@ -623,6 +648,7 @@ class SessionManager(
      * Bluetooth wake, plus: only from idle, at most once per [HOME_AUTO_START_COOLDOWN_MILLIS].
      */
     fun onHomeShown(address: String?, kind: PhoneKind?, phoneName: String?) {
+        keptProjectionEnded()
         val engine = kind?.engine ?: return
         if (address == null) return
         val now = SystemClock.uptimeMillis()
@@ -645,6 +671,20 @@ class SessionManager(
         }
     }
 
+    /**
+     * A projection kept at start-up reports no event when it ends (the driver ended it on the phone):
+     * Home coming back is when that is noticed, and what it held is given back (#126).
+     */
+    private fun keptProjectionEnded() {
+        val kept = keptOrphan ?: return
+        // A session runs (or pauses to recover): its own end gives the source back, not this.
+        if (running != null || _state.value.isActive) return
+        if (adapters.getValue(kept).hasSession()) return
+        keptOrphan = null
+        note("the $kept session kept from before this process restarted has ended")
+        environment.onNoProjectionLeft()
+    }
+
     private val _pendingChoice = MutableStateFlow<List<PhoneOption>?>(null)
 
     /** Phones of both kinds could connect: Home asks the driver which one (PhoneChoice). */
@@ -655,6 +695,7 @@ class SessionManager(
      * as in [onHomeShown]; an iPhone and an Android phone both in reach make Home ask instead.
      */
     fun onHomeShown(options: List<PhoneOption>, lastPhone: String?) {
+        keptProjectionEnded()
         val now = SystemClock.uptimeMillis()
         if (!environment.autoConnectBluetooth || environment.autoConnectPaused || _state.value !is SessionState.Idle) return
         if (!environment.screenOn()) return note("Home shown: the screen is off; not connecting until it wakes")
@@ -906,8 +947,12 @@ class SessionManager(
         main.removeCallbacks(usbGoneCheck)
         val engine = running
         _state.value = SessionState.Idle
-        keptOrphan?.takeIf { it != engine }?.let { stopEngine(it) } // else the adapter refuses the next start
-        keptOrphan = null
+        keptOrphan?.let { kept ->
+            if (kept != engine) stopEngine(kept) // else the adapter refuses the next start
+            keptOrphan = null
+            // #126: what it held is given back; a running session's engine gives it back below.
+            if (engine == null) environment.onNoProjectionLeft()
+        }
         if (engine != null) {
             running = null
             environment.onEngaged(null)
@@ -1030,7 +1075,9 @@ class SessionManager(
         }
         if (problems.isNotEmpty()) {
             note("${request.engine} blocked on ${where(path, request.selfMode)}: $problems")
-            if (running == null) environment.onEngaged(null) // a path switch that ended here left the engine engaged
+            // A path switch that ended here left the engine engaged; a recovery resume blocked after the
+            // not-joined re-check still has running set, and must give the stereo's audio source back (#126).
+            environment.onEngaged(null)
             _state.value = SessionState.Blocked(request, problems)
             // The hotspot was the only thing missing: switch it on and start again (once per start).
             if (problems == listOf(Problem.CAR_HOTSPOT_OFF) && hotspotTriedFor !== request) {
@@ -1069,6 +1116,7 @@ class SessionManager(
             // (init) that this manager never adopted. Starting over it threw in the adapter; stop it first, once.
             if (!releasedKept && adapters.getValue(plan.engine).hasSession()) {
                 releasedKept = true
+                if (keptOrphan == plan.engine) keptOrphan = null // this session owns it now (#126)
                 note("stopping the ${plan.engine} session kept from before this process restarted")
                 stopEngine(plan.engine)
                 return@whenEnginesStopped Unit.also { restart.invoke() }
@@ -1153,6 +1201,7 @@ class SessionManager(
                 phoneAnswered = false
                 if (connectedSince == null) connectedSince = now
                 note("${plan.engine} connected on ${where(plan.path, plan.selfMode)} in $took ms")
+                environment.onConnected(plan.engine) // its audio can play from here (#126)
                 if (plan.path != null && request.phoneAddress != null) {
                     environment.rememberWorkingPath(plan.engine, request.phoneAddress, plan.path)
                 }
@@ -1483,7 +1532,7 @@ class SessionManager(
         // Retain cleanup ownership during the pause: Disconnect must release a kept P2P group
         // even when the adapter has already finished stopping its service.
         running = a.plan.engine
-        environment.onEngaged(null)
+        environment.onRecoveryPause(a.plan.engine) // keeps the stereo's audio source for the pause (#126)
         // Give the phone its known network back on the first recovery. A repeated failure
         // gets a fresh group, after the old engine has completely stopped.
         stopEngine(a.plan.engine, keepWirelessNetwork = wirelessRecoveryCount == 1 && a.plan.engine == Engine.ANDROID_AUTO &&
@@ -1502,6 +1551,7 @@ class SessionManager(
             begin(a.request, a.paths, a.index, sessionToken, phase)
             if (_state.value is SessionState.Blocked) {
                 running = null
+                environment.onEngaged(null) // the pause kept the stereo's audio source; the session ends here (#126)
                 stopEngine(a.plan.engine)
             }
         }
